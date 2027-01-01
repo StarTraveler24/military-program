@@ -8,7 +8,6 @@
 
 1. Copy `schematics/mountain_tank_v2.nbt` into the `schematics` folder of your Minecraft instance.
 2. Place it with a Schematicannon, or directly in creative. **Leave 2 free blocks under it and on both sides**, because the tires are larger than the hull.
-   The Schematicannon needs a plain Turtle in its supplies, not a Chunky one.
 3. Check that every wheel mount holds a Monstrous Tire. Put in any that are missing.
 4. Compare the wheel settings with the table below. Create is set up to keep them, but check at least one wheel.
 5. Go on with "After building".
@@ -22,7 +21,7 @@ Park on level ground, disassemble, and support it on blocks. Coordinates are sch
 3. **Cut the tail.** Remove the row at y = 0, x = 15 and the five thin plates at y = 1, x = 16. Turn y = 0, x = 14, z = 4 to 6 and y = 1, x = 15, z = 2 to 8 into upside-down slopes rising to the rear.
 4. **Close the belly.** Put hardened steel in the four gaps at y = 0: x = 9 and 12, z = 4 and 6.
 5. **Move the nameplates** from y = 2 up to y = 4, against the top rail, so the tires do not hide them.
-6. **Add the table, modem and turtle.** Navigation Table at (13, 3, 4), full-block Wired Modem at (14, 3, 4), and the turtle at (14, 3, 5) in place of the bare copycat ladder. The modem joins the cable right below it.
+6. **Add the table and modem.** Navigation Table at (13, 3, 4) and a full-block Wired Modem at (14, 3, 4). The modem joins the cable right below it.
 7. Swap the tires and apply the settings below.
 
 ## Wheel and engine settings
@@ -44,11 +43,10 @@ The wrench counts "along the tank" in opposite directions on the two sides. In t
 
 ## After building
 
-1. **Make the turtle chunky.** The schematic contains a plain turtle, because Create cannot load a schematic with an upgraded one. Put a Chunk Controller in the turtle's **selected slot** and run `equip left` on it. If you built the tank by hand, a ready-made Chunky Turtle works too.
-2. Check that the modem next to the turtle is **red**. It is saved switched on. If you placed it yourself, right-click it once.
-3. Put the lodestone compass in the Navigation Table.
-4. Fuel the engine and assemble the tank.
-5. Run the vehicle setup **from the start**. Old values for table height and top speed are wrong for this tank.
+1. Check that the modem behind the Navigation Table is **red**. It is saved switched on. If you placed it yourself, right-click it once.
+2. Put the lodestone compass in the Navigation Table.
+3. Fuel the engine and assemble the tank.
+4. Run the vehicle setup **from the start**. Old values for table height and top speed are wrong for this tank.
 
 **No Optical Sensors are fitted**, so the tank cannot see walls or drops. Watch it during automatic driving.
 

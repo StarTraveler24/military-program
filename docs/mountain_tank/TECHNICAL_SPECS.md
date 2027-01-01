@@ -81,7 +81,6 @@ Two facts shaped the design:
 | Tail cut back in two slopes | Departure angle 19° to 70° |
 | Belly kept and its four gaps filled | Every drivetrain block, relay and wheel mount still has armour below it |
 | Navigation Table built in, modem saved switched on | Its position is known to the software |
-| Bare copycat ladder inside the rear replaced by a Chunky Turtle | Keeps the tank loaded (not confirmed in the game) |
 
 ![Side view: original and v2](../../schematics/mountain_tank_preview/side_original_vs_v2.png)
 
@@ -130,4 +129,4 @@ python tools/schematic/mountain_eval.py schematics/warzone_tank_hardened_steel_c
 python tools/schematic/render_tank.py schematics/warzone_tank_hardened_steel_camo.nbt schematics/mountain_tank_v2.nbt schematics/mountain_tank_preview
 ```
 
-No extra Python packages are needed. The verifier checks the NBT round trip, positions, palette, every block ID and new block state against the mods folder, the wired network, the drivetrain, wheel settings, modem state, turtle data, nose, armour under the drivetrain and the camouflage skins.
+No extra Python packages are needed. The verifier checks the NBT round trip, positions, palette, every block ID and new block state against the mods folder, the wired network, the drivetrain, wheel settings, modem state, nose, armour under the drivetrain and the camouflage skins.

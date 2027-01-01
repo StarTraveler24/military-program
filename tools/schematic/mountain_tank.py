@@ -23,10 +23,6 @@ def skin(c):
     return [['Item', 10, [['count', 3, 1], ['id', 8, c]]], ['Material', 10, [['Name', 8, c]]], ['id', 8, 'copycats:copycat'], ['EnableCT', 1, 1]]
 # peripheral=true is how the game stores a modem that was clicked red; it reconnects by itself when placed
 MODEM = ('computercraft:wired_modem_full', {'modem': 'false', 'peripheral': 'true'}, [['id', 8, 'computercraft:wired_modem_full']])
-# Never save an upgrade in the turtle: CC:Tweaked then starts its computer while Create is still reading the
-# file, which throws, and Create rejects the whole schematic
-TURTLE = ('computercraft:turtle_normal', {'facing': 'east', 'waterlogged': 'false'},
-          [['On', 1, 0], ['id', 8, 'computercraft:turtle_normal']])
 TABLE = ('simulated:navigation_table', {'facing': 'up'}, [['id', 8, 'simulated:navigation_table']])
 
 REMOVE = [(9, 0, 2), (9, 0, 8)]                                       # lowest ladder rung
@@ -41,7 +37,7 @@ for x in (7, 11, 14):                                                 # V-shaped
 for z in (4, 5, 6): SET[(14, 0, z)] = lambda c: slope(c, 'west')      # tail slope, two blocks high
 for z in range(2, 9): SET[(15, 1, z)] = lambda c: slope(c, 'west')
 NEW = {(9, 0, 4): steel(O), (12, 0, 4): steel(G), (9, 0, 6): steel(G), (12, 0, 6): steel(B)}   # close the belly gaps
-NEW.update({(13, 3, 4): TABLE, (14, 3, 4): MODEM, (14, 3, 5): TURTLE})    # the turtle replaces a bare copycat ladder
+NEW.update({(13, 3, 4): TABLE, (14, 3, 4): MODEM})
 JOIN = {(14, 2, 4): 'up'}                                             # existing cable that gains a side
 PLATES = {(x, 2, z): (x, 4, z + (1 if z == 1 else -1)) for x in (10, 11, 12) for z in (1, 9)}   # above the tires
 

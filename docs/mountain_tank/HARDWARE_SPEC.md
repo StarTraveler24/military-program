@@ -38,7 +38,7 @@ Mount r is ±2.0. Using the real values in `driving.steering` would reduce tire 
 - The wheel rays reach 1 block ahead of and behind each wheel centre. The front of the tire is at f = 6.17, but the ground is first felt at f = 5.17.
 - Tires have no collision in the mod. They pass through walls and trees. The hull does not.
 
-## Navigation Table, modem and turtle
+## Navigation Table and modem
 
 These are part of the schematic and wired in. The modem is saved switched on, like the original ones.
 
@@ -46,9 +46,6 @@ These are part of the schematic and wired in. The modem is saved switched on, li
 |---|---|---|---|---|
 | Navigation Table | (13, 3, 4) | -2.33 | +1.0 | **4.88** = `tableHeight` |
 | Wired modem (full block) | (14, 3, 4) | | | |
-| Chunky Turtle | (14, 3, 5), where a bare copycat ladder was | | | |
-
-The turtle shows up on the wired network as a peripheral of type `turtle`. The vehicle software does not use it.
 
 **There are no Optical Sensors.** The owner does not want them on the front. The tank therefore cannot see walls, steps or drops by itself. Automatic driving has to rely on scout maps, known routes and the tilt and stuck checks. Treat unmapped ground as unsafe.
 

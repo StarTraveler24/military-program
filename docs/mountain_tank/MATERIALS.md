@@ -10,13 +10,11 @@ Counted from `schematics/mountain_tank_v2.nbt`. Recipes are from the mod files o
 | Navigation Table | 1 | brass sheet, precision mechanism, brass casing in a column |
 | Lodestone compass, and a lodestone at base | 1 | see [Hardware setup](../../MCNet_Vehicle_OS/documentation/HARDWARE_SETUP.md#lodestone-compass) |
 | Wired Modem (full block) | 1 | |
-| Turtle | 1 | |
-| Chunk Controller | 1 | ender eye, 4 iron ingots and redstone. Goes into the turtle |
 | Copycat Slope | 16 new, 4 come back from the old hull | |
 | Hardened steel | 20: 16 inside the slopes, 4 as blocks | More than that comes back from the old hull |
 | Suspension Wrench | 1 | 2 golden sheets, 2 iron sheets, precision mechanism, cogwheel, stick |
 
-Six Large Tires, five copycat layers, a slope layer and three ladders are left over. If you already added a Navigation Table, move it instead.
+Six Large Tires, five copycat layers, a slope layer and two ladders are left over. If you already added a Navigation Table, move it instead.
 
 ## Building from nothing
 
@@ -35,7 +33,7 @@ Six Large Tires, five copycat layers, a slope layer and three ladders are left o
 | `computercraft:cable` | 26 | | `minecraft:chest` | 4 |
 | `copycats:copycat_layer` | 20 | | `advancedperipherals:geo_scanner` | 1 |
 | `copycats:copycat_slab` | 18 | | `advancedperipherals:player_detector` | 1 |
-| `copycats:copycat_ladder` | 6 | | `cbc_at:steel_autocannon_silencer` | 1 |
+| `copycats:copycat_ladder` | 7 | | `cbc_at:steel_autocannon_silencer` | 1 |
 | `create:encased_chain_drive` | 7 | | `computercraft:computer_advanced` | 1 |
 | `create:gearbox` | 7 | | `computercraft:wireless_modem_advanced` | 1 |
 | `computercraft:redstone_relay` | 6 | | `create:powered_shaft` | 1 |
@@ -44,7 +42,7 @@ Six Large Tires, five copycat layers, a slope layer and three ladders are left o
 | `offroad:wheel_mount` | 6 | | `createbigcannons:steel_autocannon_recoil_spring` | 1 |
 | `simulated:black_nameplate` | 6 | | `createpropulsion:platinum_fluid_tank` | 1 |
 | `create:copycat_panel` | 5 | | `petrochem:medium_engine` | 1 |
-| `computercraft:turtle_normal` | 1 | | `simulated:navigation_table` | 1 |
+| | | | `simulated:navigation_table` | 1 |
 | `copycats:copycat_slope_layer` | 5 | | `simulated:physics_assembler` | 1 |
 
-Plus 6 `offroad:monstrous_tire` and 1 `advancedperipherals:chunk_controller` for the turtle. Flat modems are part of the `cable` blocks. Add a hopper as described in [Hardware setup](../../MCNet_Vehicle_OS/documentation/HARDWARE_SETUP.md).
+Plus 6 `offroad:monstrous_tire`. Flat modems are part of the `cable` blocks. Add a hopper and a Chunky Turtle as described in [Hardware setup](../../MCNet_Vehicle_OS/documentation/HARDWARE_SETUP.md).
