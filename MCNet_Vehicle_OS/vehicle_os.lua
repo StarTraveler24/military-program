@@ -192,6 +192,19 @@ local function operatorOnly()
   if st.name == "EMERGENCY_STOP" or st.name == "MAINTENANCE" then return "locked in " .. st.name end
   if link.age() > cfg.linkTimeout then return "no headquarters link" end
 end
+function slow.track(name)
+  local why = name and operatorOnly()
+  if why then return false, why end
+  return equip.track(name)
+end
+
+local function tracking()
+  while true do
+    equip.follow(pose, operatorOnly)
+    sleep(0.2)
+  end
+end
+
 function slow.arm(on)
   local why = on and operatorOnly()
   if why then return false, why end
@@ -420,8 +433,7 @@ local function reporter()
   end
 end
 
--- Hold automatic driving when a player stands ahead. This is the only use of
--- the Player Detector: it is never connected to the equipment.
+-- Hold automatic driving when a player stands ahead.
 local function lookout()
   while true do
     if st.auto() and pose.ok then
@@ -616,7 +628,7 @@ sensors.configure()
 term.clear()
 local ok, err = pcall(parallel.waitForAny,
   guard("control", control, true), guard("radio", radio, true), guard("safety checks", housekeeping, true),
-  guard("lookout", lookout, true), guard("planner", planner), guard("worker", worker), guard("trigger", trigger),
+  guard("lookout", lookout, true), guard("planner", planner), guard("worker", worker), guard("trigger", trigger), guard("tracking", tracking),
   guard("reporter", reporter), guard("gps", gpsLoop), guard("peripherals", watchPeripherals), guard("screen", screen))
 driving.slam()
 equip.safe(true)

@@ -788,6 +788,19 @@ local function operatorOnly()
   if st.name == "EMERGENCY_STOP" or st.name == "MAINTENANCE" then return "locked in " .. st.name end
   if link.age() > cfg.linkTimeout then return "no headquarters link" end
 end
+function slow.track(name)
+  local why = name and operatorOnly()
+  if why then return false, why end
+  return equip.track(name)
+end
+
+local function tracking()
+  while true do
+    equip.follow(pose, operatorOnly)
+    sleep(0.2)
+  end
+end
+
 function slow.arm(on)
   local why = on and operatorOnly()
   if why then return false, why end
@@ -1016,8 +1029,7 @@ local function reporter()
   end
 end
 
--- Hold automatic driving when a player stands ahead. This is the only use of
--- the Player Detector: it is never connected to the equipment.
+-- Hold automatic driving when a player stands ahead.
 local function lookout()
   while true do
     if st.auto() and pose.ok then
@@ -1212,7 +1224,7 @@ sensors.configure()
 term.clear()
 local ok, err = pcall(parallel.waitForAny,
   guard("control", control, true), guard("radio", radio, true), guard("safety checks", housekeeping, true),
-  guard("lookout", lookout, true), guard("planner", planner), guard("worker", worker), guard("trigger", trigger),
+  guard("lookout", lookout, true), guard("planner", planner), guard("worker", worker), guard("trigger", trigger), guard("tracking", tracking),
   guard("reporter", reporter), guard("gps", gpsLoop), guard("peripherals", watchPeripherals), guard("screen", screen))
 driving.slam()
 equip.safe(true)
@@ -3016,9 +3028,8 @@ end
 return M
 ]====]
 files["modules/equipment.lua"] = [====[
--- Cannon mount diagnostics and operator-only controls.
--- Nothing here ever aims or fires on its own. Every action needs the system
--- armed by an operator, and it disarms on stop, link loss or autonomous driving.
+-- Operator-armed cannon with optional player tracking and manual fire.
+local poseLib = require("pose")
 local util = require("util")
 local M = {}
 
@@ -3028,6 +3039,7 @@ function M.new(cfg, log)
 
   -- Disarm. force also releases the mount when it was not armed.
   function self.safe(force)
+    self.target, self.trackError = nil, nil
     local was = self.armed
     self.armed = false
     if cfg.hw.cannon and (was or firedAt or force) then
@@ -3053,7 +3065,22 @@ function M.new(cfg, log)
     return true, "armed"
   end
 
-  function self.aim(yaw, pitch)
+  function self.track(name)
+    if name == false then
+      self.target, self.trackError = nil, nil
+      return true, "tracking off"
+    end
+    local ok, why = need()
+    if not ok then return false, why end
+    if not cfg.hw.detector then return false, "no player detector" end
+    if type(name) ~= "string" or #name > 16 or not name:match("^[%w_]+$") then
+      return false, "invalid player name"
+    end
+    self.target, self.trackError = name, nil
+    return true, "tracking " .. name
+  end
+
+  local function aim(yaw, pitch, target)
     local ok, why = need()
     if not ok then return false, why end
     if type(yaw) ~= "number" or type(pitch) ~= "number" or yaw ~= yaw or pitch ~= pitch then return false, "bad angles" end
@@ -3062,9 +3089,44 @@ function M.new(cfg, log)
       util.call(cfg.hw.cannon, "setComputerControl", true)
       log("cannon computer control restored")
     end
+    -- Peripheral calls can yield while the operator cancels tracking.
+    if not self.armed or target ~= self.target then return false, "cancelled" end
     local _, err = util.call(cfg.hw.cannon, "setTargetAngles", yaw, util.clamp(pitch, -90, 90))
     if err then return false, err end
     return true
+  end
+
+  function self.aim(yaw, pitch)
+    self.track(false)
+    return aim(yaw, pitch)
+  end
+
+  function self.follow(pose, locked)
+    local name = self.target
+    if not name then return end
+    local function stop(reason)
+      if self.target == name then self.target, self.trackError = nil, reason end
+    end
+    if not self.armed or locked() then return stop("tracking locked") end
+    local p = util.call(cfg.hw.detector, "getPlayer", name)
+    if type(p) ~= "table" or not (tonumber(p.x) and tonumber(p.y) and tonumber(p.z)) then
+      return stop("player unavailable")
+    end
+    local dim = cfg.hw.environment and util.call(cfg.hw.environment, "getDimension")
+    if dim and p.dimension and dim ~= p.dimension then return stop("different dimension") end
+    local info = self.info
+    if not info or not info.assembled then return stop("mount unavailable") end
+    if not pose.ok or not pose.attitude then return stop("position unavailable") end
+    if self.target ~= name or locked() then return stop("tracking locked") end
+
+    -- Transform the chest-height sight line into the ship's local Minecraft axes.
+    local q = pose.q
+    local x, y, z = poseLib.rotate({-q[1], -q[2], -q[3], q[4]},
+      p.x - pose.x, p.y + 1 - pose.y, p.z - pose.z)
+    local flat = math.sqrt(x*x + z*z)
+    if flat < 0.01 then return stop("player overhead or below") end
+    local ok, why = aim(math.deg(math.atan2(-x, z)), math.deg(math.atan2(y, flat)), name)
+    if not ok then stop(why) end
   end
 
   function self.fire()
@@ -3080,6 +3142,7 @@ function M.new(cfg, log)
   end
 
   function self.assemble(on)
+    self.track(false)
     local ok, why = need()
     if not ok then return false, why end
     local r, err = util.call(cfg.hw.cannon, "assemble", on and true or false)
@@ -3149,7 +3212,7 @@ function M.new(cfg, log)
 
   function self.report()
     local i = self.info
-    return { armed = self.armed, fault = self.fault, ammo = self.ammo, n = self.total, fitted = cfg.hw.cannon ~= nil,
+    return { target = self.target, trackError = self.trackError, armed = self.armed, fault = self.fault, ammo = self.ammo, n = self.total, fitted = cfg.hw.cannon ~= nil,
       compact = cfg.hw.compactCannon ~= nil, feeder = cfg.hw.feeder ~= nil, feed = self.feed,
       i = i and { a = i.assembled, cc = i.computerControl, y = i.yaw, p = i.pitch, ty = i.targetYaw, tp = i.targetPitch,
         ys = i.yawShaftSpeed, ps = i.pitchShaftSpeed } or nil }

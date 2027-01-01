@@ -40,7 +40,13 @@ Keyboard driving needs the computer screen. On a monitor, use the on-screen butt
 - It pauses when the headquarters link is silent for 5 s, when the position is lost for 2 s, and when no route is found.
 - It makes an emergency stop when a wheel, a direction relay or the Navigation Table disconnects. That stays locked until someone clears it.
 - Below the fuel reserve it drives home, if a home is set. Otherwise it pauses.
-- Equipment starts safe. It works only when an operator arms it, and it disarms on automatic driving, link loss and emergency stop. The Player Detector is used only to wait for people standing in the way. It is not connected to the equipment.
+- Equipment starts safe. It works only when an operator arms it, and it disarms on automatic driving, link loss and emergency stop. The Player Detector still checks for people in the way during automatic driving.
+
+### Auto aim
+
+Update both HQ and Vehicle OS. With a Player Detector attached and the cannon assembled, open Equip, arm the mount, choose Auto aim and enter the exact Minecraft username. FIRE remains manual. Stop aim, manual angle changes, assembly changes and disarming cancel tracking. If the player or position is lost, select Auto aim again to restart. Stopping leaves the last commanded angles in place.
+
+Tracking uses the vehicle reference point as the pivot, local yaw zero toward +Z and positive pitch upward. Check these conventions on your mount. A displaced mount can introduce error at close range. Tracking does not compensate for projectile drop, movement or obstacles.
 
 ## Radio security
 
