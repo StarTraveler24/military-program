@@ -181,8 +181,11 @@ pages[2] = { "Map", function(d, top, bottom)
   d.view = d.view or { x = 0, z = 0, scale = 1, follow = true }
   local m = d.view
   if m.follow and p and p.x then m.x, m.z = p.x, p.z end
-  local h = bottom - top
-  d.map(1, top, d.w, h, map, m.x, m.z, m.scale, p and p.y and p.y - 3, mapMarks(v))
+  local h = bottom - top - 1
+  local class, height = map.get(m.x, m.z)
+  local base = p and p.y and util.round(p.y - 3) or (class == terrainLib.GROUND and height or 63)
+  d.map(1, top, d.w, h, map, m.x, m.z, m.scale, base, mapMarks(v))
+  d.mapKey(bottom - 1, base)
   d.zone(1, top, d.w, h, function(cx, cy)
     local x, z = d.unproject(cx, cy, d.w, h, m.x, m.z, m.scale)
     addPoint(x .. " " .. z)

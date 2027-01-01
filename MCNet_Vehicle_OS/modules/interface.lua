@@ -7,9 +7,27 @@ M.palette = {
   [colors.black] = 0x11150f, [colors.gray] = 0x2b332a, [colors.lightGray] = 0x9ba696, [colors.white] = 0xe8ede2,
   [colors.lime] = 0x86c84a, [colors.yellow] = 0xe8b23a, [colors.orange] = 0xe0862e, [colors.red] = 0xc8402e,
   -- terrain
-  [colors.green] = 0x3c5a34, [colors.cyan] = 0x54703c, [colors.brown] = 0x7a7a4a, [colors.blue] = 0x2c5c8a,
-  [colors.purple] = 0x3a2436, [colors.pink] = 0x6b6f78, [colors.lightBlue] = 0x7fc4e8, [colors.magenta] = 0xd8d0a0,
+  [colors.green] = 0x41964d, [colors.cyan] = 0x20563e, [colors.brown] = 0xa87943, [colors.blue] = 0x236bc1,
+  [colors.purple] = 0x683b84, [colors.pink] = 0x6b6f78, [colors.lightBlue] = 0x7fc4e8, [colors.magenta] = 0xd8d0a0,
 }
+
+local key = {
+  { colors.blue, "Water" }, { colors.cyan, "Low" }, { colors.green, "Level" },
+  { colors.brown, "Hill" }, { colors.magenta, "High" },
+  { colors.pink, "Wall" }, { colors.purple, "Drop" },
+}
+
+local function surface(class, height, base)
+  if class == terrain.WATER then return colors.blue end
+  if class == terrain.OBSTACLE then return colors.pink end
+  if class == terrain.DROP then return colors.purple end
+  if class ~= terrain.GROUND then return colors.black end
+  local delta = height - base
+  if delta < -2 then return colors.cyan end
+  if delta <= 2 then return colors.green end
+  if delta <= 10 then return colors.brown end
+  return colors.magenta
+end
 
 function M.new(target, name)
   local self = { name = name, buttons = {}, page = 1 }
@@ -77,24 +95,39 @@ function M.new(target, name)
     return false
   end
 
+  function self.mapKey(y, base)
+    local x = 1
+    for _, item in ipairs(key) do
+      local label = self.w >= 42 and item[2] or item[2]:sub(1, 2)
+      self.text(x, y, " ", nil, item[1])
+      self.text(x + 1, y, label, colors.white)
+      x = x + #label + 2
+    end
+    local level = "Y=" .. base
+    if x + #level - 1 <= self.w then self.text(x, y, level, colors.lightGray) end
+  end
+
   -- marks: { {x, z, ch, fg}, ... } in world coordinates, later ones on top.
   function self.map(x, y, w, h, map, cx, cz, scale, refY, marks)
-    local grid = {}
+    local grid, above = {}, {}
     -- A character cell is about 1.5 times as tall as it is wide.
     local sz = scale * 1.5
     for row = 1, h do
-      local ch, fg, bg = {}, {}, {}
+      local ch, fg, bg, left = {}, {}, {}, nil
       for col = 1, w do
         local wx, wz = cx + (col - w / 2 - 0.5) * scale, cz + (row - h / 2 - 0.5) * sz
         local class, gy = map.get(wx, wz)
-        local c = colors.black
-        if class == terrain.GROUND then
-          local d = refY and gy - refY or 0
-          c = d < -2 and colors.green or (d > 2 and colors.brown or colors.cyan)
-        elseif class == terrain.OBSTACLE then c = colors.pink
-        elseif class == terrain.WATER then c = colors.blue
-        elseif class == terrain.DROP then c = colors.purple end
-        ch[col], fg[col], bg[col] = " ", "0", colors.toBlit(c)
+        local c = surface(class, gy, refY)
+        -- Compare adjacent samples only. Gaps and water break contour lines.
+        local band = class == terrain.GROUND and math.floor(gy / 4) or nil
+        local north = above[col]
+        local symbol = " "
+        if band and scale <= 2 then
+          if north and north ~= band then symbol = "-" end
+          if left and left ~= band then symbol = symbol == "-" and "+" or "|" end
+        end
+        above[col], left = band, band
+        ch[col], fg[col], bg[col] = symbol, colors.toBlit(colors.gray), colors.toBlit(c)
       end
       grid[row] = { ch, fg, bg }
     end
@@ -105,7 +138,10 @@ function M.new(target, name)
       if row >= 1 and row <= h then
         for i = 1, #s do
           local k = col + i - 1
-          if k >= 1 and k <= w then grid[row][1][k], grid[row][2][k] = s:sub(i, i), colors.toBlit(m.fg) end
+          if k >= 1 and k <= w then
+            grid[row][1][k], grid[row][2][k] = s:sub(i, i), colors.toBlit(m.fg)
+            grid[row][3][k] = colors.toBlit(colors.black)
+          end
         end
       end
     end

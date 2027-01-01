@@ -9,6 +9,8 @@ Three programs share one encrypted radio link:
 ![Drive page](images/hq_drive.png)
 ![Map page](images/hq_map.png)
 
+The **Map** key shows heights relative to the selected vehicle’s estimated ground level (Y). Without a vehicle fix, HQ uses surveyed ground at the map center or Y=63. Green is within two blocks of that level, dark green is lower, brown is 3–10 blocks higher and sand is 11 or more blocks higher. Blue marks water, gray marks obstacles, purple marks drops and black is unsurveyed. At close zoom, thin lines mark crossings of four-block elevation bands. Tight spacing suggests a steep slope. Colors show elevation, not a guarantee that the tank can cross.
+
 ## Guides
 
 1. [Materials](MATERIAL_REQUIREMENTS.md)
