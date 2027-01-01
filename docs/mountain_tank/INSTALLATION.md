@@ -8,6 +8,7 @@
 
 1. Copy `schematics/mountain_tank_v2.nbt` into the `schematics` folder of your Minecraft instance.
 2. Place it with a Schematicannon, or directly in creative. **Leave 2 free blocks under it and on both sides**, because the tires are larger than the hull.
+   The Schematicannon needs a plain Turtle in its supplies, not a Chunky one.
 3. Check that every wheel mount holds a Monstrous Tire. Put in any that are missing.
 4. Compare the wheel settings with the table below. Create is set up to keep them, but check at least one wheel.
 5. Go on with "After building".
@@ -43,7 +44,7 @@ The wrench counts "along the tank" in opposite directions on the two sides. In t
 
 ## After building
 
-1. **Make the turtle chunky.** Create leaves out what is inside a turtle when it places a schematic, so it arrives as a plain one. Put a Chunk Controller in the turtle's **selected slot** and run `equip left` on it. If you built the tank by hand, a ready-made Chunky Turtle works too.
+1. **Make the turtle chunky.** The schematic contains a plain turtle, because Create cannot load a schematic with an upgraded one. Put a Chunk Controller in the turtle's **selected slot** and run `equip left` on it. If you built the tank by hand, a ready-made Chunky Turtle works too.
 2. Check that the modem next to the turtle is **red**. It is saved switched on. If you placed it yourself, right-click it once.
 3. Put the lodestone compass in the Navigation Table.
 4. Fuel the engine and assemble the tank.

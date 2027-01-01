@@ -130,4 +130,4 @@ python tools/schematic/mountain_eval.py schematics/warzone_tank_hardened_steel_c
 python tools/schematic/render_tank.py schematics/warzone_tank_hardened_steel_camo.nbt schematics/mountain_tank_v2.nbt schematics/mountain_tank_preview
 ```
 
-No extra Python packages are needed. The verifier checks the NBT round trip, positions, palette, every block ID and new block state against the mods folder, the wired network, the drivetrain, wheel settings, modem state, turtle upgrade, nose, armour under the drivetrain and the camouflage skins.
+No extra Python packages are needed. The verifier checks the NBT round trip, positions, palette, every block ID and new block state against the mods folder, the wired network, the drivetrain, wheel settings, modem state, turtle data, nose, armour under the drivetrain and the camouflage skins.

@@ -23,9 +23,10 @@ def skin(c):
     return [['Item', 10, [['count', 3, 1], ['id', 8, c]]], ['Material', 10, [['Name', 8, c]]], ['id', 8, 'copycats:copycat'], ['EnableCT', 1, 1]]
 # peripheral=true is how the game stores a modem that was clicked red; it reconnects by itself when placed
 MODEM = ('computercraft:wired_modem_full', {'modem': 'false', 'peripheral': 'true'}, [['id', 8, 'computercraft:wired_modem_full']])
-# Create leaves the turtle's contents out when it places a schematic; other tools keep them
+# Never save an upgrade in the turtle: CC:Tweaked then starts its computer while Create is still reading the
+# file, which throws, and Create rejects the whole schematic
 TURTLE = ('computercraft:turtle_normal', {'facing': 'east', 'waterlogged': 'false'},
-          [['id', 8, 'computercraft:turtle_normal'], ['On', 1, 0], ['Fuel', 3, 0], ['LeftUpgrade', 10, [['id', 8, 'advancedperipherals:chunky_turtle']]]])
+          [['On', 1, 0], ['id', 8, 'computercraft:turtle_normal']])
 TABLE = ('simulated:navigation_table', {'facing': 'up'}, [['id', 8, 'simulated:navigation_table']])
 
 REMOVE = [(9, 0, 2), (9, 0, 8)]                                       # lowest ladder rung

@@ -66,11 +66,11 @@ def main(a, b, mods=None):
     say(set(a0) <= set(a1), 'all %d original modem connections kept' % len(a0))
     n0 = collections.Counter(o for o, _ in a0); n1 = collections.Counter(o for o, _ in a1)
     say(all(n1[o] == n0.get(o, 1) for o in n1), 'no peripheral is connected twice'); new = sorted(set(n1) - set(n0))
-    say(new == sorted(p for p, v in Y.items() if v[0] in ('computercraft:turtle_normal', 'simulated:navigation_table')) and len(new) == 2, 'Navigation Table and Chunky Turtle connected: %s' % new)
+    say(new == sorted(p for p, v in Y.items() if v[0] in ('computercraft:turtle_normal', 'simulated:navigation_table')) and len(new) == 2, 'Navigation Table and turtle connected: %s' % new)
     off = [p for p, v in Y.items() if v[1].get('peripheral') == 'false' or (v[0].endswith(':cable') and v[1]['modem'] != 'none' and not v[1]['modem'].endswith('_peripheral'))]
     say(not off, 'every wired modem is saved switched on %s' % (off or ''))
     say(not any('optical_sensor' in v[0] for v in Y.values()), 'no Optical Sensors')
-    say([v[2].get('LeftUpgrade') for v in Y.values() if 'turtle' in v[0]] == [{'id': 'advancedperipherals:chunky_turtle'}], 'one turtle, with the chunky upgrade')
+    say([v[2] for v in Y.values() if 'turtle' in v[0]] == [{'On': 0, 'id': 'computercraft:turtle_normal'}], 'one plain turtle, stored like the original computer (a saved upgrade stops Create from loading the file)')
     say(all(X[p] == Y.get(p) for p in X if p[0] < 7), 'nose identical to the original')
     todo, seen = [next(iter(Y))], set()
     while todo:
