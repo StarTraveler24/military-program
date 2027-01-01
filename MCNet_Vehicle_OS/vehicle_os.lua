@@ -192,10 +192,10 @@ local function operatorOnly()
   if st.name == "EMERGENCY_STOP" or st.name == "MAINTENANCE" then return "locked in " .. st.name end
   if link.age() > cfg.linkTimeout then return "no headquarters link" end
 end
-function slow.track(name)
-  local why = name and operatorOnly()
+function slow.track(on)
+  local why = on and operatorOnly()
   if why then return false, why end
-  return equip.track(name)
+  return equip.track(on)
 end
 
 local function tracking()

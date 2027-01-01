@@ -44,7 +44,11 @@ Keyboard driving needs the computer screen. On a monitor, use the on-screen butt
 
 ### Auto aim
 
-Update both HQ and Vehicle OS. With a Player Detector attached and the cannon assembled, open Equip, arm the mount, choose Auto aim and enter the exact Minecraft username. FIRE remains manual. Stop aim, manual angle changes, assembly changes and disarming cancel tracking. If the player or position is lost, select Auto aim again to restart. Stopping leaves the last commanded angles in place.
+Update both HQ and Vehicle OS. With a Player Detector attached and the cannon assembled, open Equip, arm the mount, choose Auto aim and watch the name at HQ. The tank selects the nearest detected player 10–128 blocks from its reference point, excluding known dimension mismatches. It keeps that player until lost, then searches again. Searching disables FIRE. Firing is manual and the vehicle rejects a shot if the displayed name has changed.
+
+Auto aim excludes **StarTraveler24** and **CYTXunlimited** regardless of capitalization. Add other allies as lowercase entries such as `alex = true` inside `aimIgnore` in the vehicle's `/mcnet/data/config.dat` and restart. The detector cannot identify teams. Exclusions prevent selection only. Check for players in the line of fire and blast area before firing manually.
+
+Stop aim, manual angle changes, assembly changes, lost vehicle position and disarming cancel tracking. Stopping leaves the last commanded angles in place.
 
 Tracking uses the vehicle reference point as the pivot, local yaw zero toward +Z and positive pitch upward. Check these conventions on your mount. A displaced mount can introduce error at close range. Tracking does not compensate for projectile drop, movement or obstacles.
 

@@ -23,6 +23,7 @@ M.defaults = {
     engineLow = 2500, engineFill = 3900, reserve = 20, capacity = 0, autoReturn = true,
     fluids = { ["petrochem:diesel"] = true, ["petrochem:fuel_oil"] = true, ["petrochem:petroleum"] = true },
   },
+  aimIgnore = { startraveler24 = true, cytxunlimited = true }, -- lowercase player names mapped to true
   linkTimeout = 5000,
 }
 

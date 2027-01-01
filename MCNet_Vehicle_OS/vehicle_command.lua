@@ -298,19 +298,17 @@ pages[5] = { "Equip", function(d, top, bottom)
     d.text(2, top + 3, ("Pitch  %s   target %s"):format(num(i.p, "%.1f"), num(i.tp, "%.1f")))
     d.text(2, top + 4, ("Shafts %s / %s rpm   %s"):format(num(i.ys), num(i.ps), i.a and "assembled" or "not assembled"))
     local off = not armed and "off" or nil
-    x = d.button(2, top + 1, e.target and "Stop aim" or "Auto aim", function()
-      if e.target then cmd(v, "track", false, "Stop aim")
-      else
-        prompt("Player name", "", function(name) cmd(v, "track", name, "Auto aim") end)
-      end
+    x = d.button(2, top + 1, e.tracking and "Stop aim" or "Auto aim", function()
+      cmd(v, "track", not e.tracking, "Auto aim")
     end, off)
-    d.text(x, top + 1, e.target or e.trackError or "", e.target and colors.lime or colors.orange)
+    d.text(x, top + 1, e.target or e.trackError or (e.tracking and "Searching..." or ""),
+      e.target and colors.lime or colors.orange)
     local function aim(dy, dp) return function()
       cmd(v, "aim", { y = (i.ty or i.y or 0) + dy, p = (i.tp or i.p or 0) + dp }, "Aim") end end
     x = d.button(2, top + 6, "Yaw -", aim(-aimStep, 0), off) x = d.button(x, top + 6, "Yaw +", aim(aimStep, 0), off)
     x = d.button(x, top + 6, "Pitch -", aim(0, -aimStep), off) x = d.button(x, top + 6, "Pitch +", aim(0, aimStep), off)
     d.button(x, top + 6, "Step " .. aimStep, function() aimStep = aimStep == 5 and 1 or (aimStep == 1 and 15 or 5) end)
-    x = d.button(2, top + 8, "FIRE", function() cmd(v, "fire", nil, "Fire") end, armed and "stop" or "off")
+    x = d.button(2, top + 8, "FIRE", function() cmd(v, "fire", e.target, "Fire") end, armed and (not e.tracking or e.target) and "stop" or "off")
     x = d.button(x, top + 8, i.a and "Disassemble" or "Assemble", function() cmd(v, "assemble", not i.a, "Assembly") end, off)
     d.button(x, top + 8, "Set angles", function()
       prompt("Yaw Pitch", "", function(t)

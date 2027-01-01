@@ -788,10 +788,10 @@ local function operatorOnly()
   if st.name == "EMERGENCY_STOP" or st.name == "MAINTENANCE" then return "locked in " .. st.name end
   if link.age() > cfg.linkTimeout then return "no headquarters link" end
 end
-function slow.track(name)
-  local why = name and operatorOnly()
+function slow.track(on)
+  local why = on and operatorOnly()
   if why then return false, why end
-  return equip.track(name)
+  return equip.track(on)
 end
 
 local function tracking()
@@ -1756,6 +1756,7 @@ M.defaults = {
     engineLow = 2500, engineFill = 3900, reserve = 20, capacity = 0, autoReturn = true,
     fluids = { ["petrochem:diesel"] = true, ["petrochem:fuel_oil"] = true, ["petrochem:petroleum"] = true },
   },
+  aimIgnore = { startraveler24 = true, cytxunlimited = true }, -- lowercase player names mapped to true
   linkTimeout = 5000,
 }
 
@@ -3039,7 +3040,7 @@ function M.new(cfg, log)
 
   -- Disarm. force also releases the mount when it was not armed.
   function self.safe(force)
-    self.target, self.trackError = nil, nil
+    self.track(false)
     local was = self.armed
     self.armed = false
     if cfg.hw.cannon and (was or firedAt or force) then
@@ -3065,19 +3066,28 @@ function M.new(cfg, log)
     return true, "armed"
   end
 
-  function self.track(name)
-    if name == false then
-      self.target, self.trackError = nil, nil
+  local scan
+  function self.track(on)
+    if on == false then
+      scan, self.target, self.trackError = nil, nil, nil
       return true, "tracking off"
     end
     local ok, why = need()
     if not ok then return false, why end
+    if on ~= true then return false, "expected tracking toggle" end
     if not cfg.hw.detector then return false, "no player detector" end
-    if type(name) ~= "string" or #name > 16 or not name:match("^[%w_]+$") then
-      return false, "invalid player name"
-    end
-    self.target, self.trackError = name, nil
-    return true, "tracking " .. name
+    scan, self.target, self.trackError = {}, nil, nil
+    return true, "searching"
+  end
+
+  -- Detector range queries use shipyard coordinates. Measure from world pose.
+  local function candidate(name, pose, dim)
+    if type(name) ~= "string" or (cfg.aimIgnore or {})[name:lower()] then return end
+    local p = util.call(cfg.hw.detector, "getPlayer", name)
+    if type(p) ~= "table" or not (tonumber(p.x) and tonumber(p.y) and tonumber(p.z)) then return end
+    if dim and p.dimension and dim ~= p.dimension then return end
+    local d = (p.x-pose.x)^2 + (p.y-pose.y)^2 + (p.z-pose.z)^2
+    if d >= 10^2 and d <= 128^2 then return p, d end
   end
 
   local function aim(yaw, pitch, target)
@@ -3102,22 +3112,35 @@ function M.new(cfg, log)
   end
 
   function self.follow(pose, locked)
-    local name = self.target
-    if not name then return end
+    local session = scan
+    if not session then return end
     local function stop(reason)
-      if self.target == name then self.target, self.trackError = nil, reason end
+      if scan == session then self.track(false) self.trackError = reason end
     end
     if not self.armed or locked() then return stop("tracking locked") end
-    local p = util.call(cfg.hw.detector, "getPlayer", name)
-    if type(p) ~= "table" or not (tonumber(p.x) and tonumber(p.y) and tonumber(p.z)) then
-      return stop("player unavailable")
-    end
-    local dim = cfg.hw.environment and util.call(cfg.hw.environment, "getDimension")
-    if dim and p.dimension and dim ~= p.dimension then return stop("different dimension") end
-    local info = self.info
-    if not info or not info.assembled then return stop("mount unavailable") end
+    if not self.info or not self.info.assembled then return stop("mount unavailable") end
     if not pose.ok or not pose.attitude then return stop("position unavailable") end
-    if self.target ~= name or locked() then return stop("tracking locked") end
+    local dim = cfg.hw.environment and util.call(cfg.hw.environment, "getDimension")
+    local name, p = self.target
+    if not name then
+      local names = util.call(cfg.hw.detector, "getOnlinePlayers")
+      if type(names) ~= "table" then return stop("detector unavailable") end
+      local best
+      for i, player in ipairs(names) do
+        if scan ~= session or locked() or not pose.ok then return stop("tracking interrupted") end
+        local _, d = candidate(player, pose, dim)
+        if d and (not best or d < best or (d == best and player < name)) then
+          name, best = player, d
+        end
+        if i % 20 == 0 then sleep(0.05) end
+      end
+    end
+    -- Refresh the winner after a potentially slow scan. Keep this lock until lost.
+    if name then p = candidate(name, pose, dim) end
+    if scan ~= session then return end
+    if locked() or not pose.ok or not pose.attitude then return stop("tracking interrupted") end
+    if not p then self.target = nil return end
+    self.target = name
 
     -- Transform the chest-height sight line into the ship's local Minecraft axes.
     local q = pose.q
@@ -3129,11 +3152,14 @@ function M.new(cfg, log)
     if not ok then stop(why) end
   end
 
-  function self.fire()
+  function self.fire(expected)
     local ok, why = need()
     if not ok then return false, why end
     local info = util.call(cfg.hw.cannon, "getInfo")
     if not info or not info.assembled then return false, "cannon is not assembled" end
+    if not self.armed or (scan and not self.target) or expected ~= self.target then
+      return false, "check current target"
+    end
     local _, err = util.call(cfg.hw.cannon, "fire", true)
     if err then return false, err end
     firedAt = util.now()
@@ -3212,7 +3238,7 @@ function M.new(cfg, log)
 
   function self.report()
     local i = self.info
-    return { target = self.target, trackError = self.trackError, armed = self.armed, fault = self.fault, ammo = self.ammo, n = self.total, fitted = cfg.hw.cannon ~= nil,
+    return { tracking = scan ~= nil, target = self.target, trackError = self.trackError, armed = self.armed, fault = self.fault, ammo = self.ammo, n = self.total, fitted = cfg.hw.cannon ~= nil,
       compact = cfg.hw.compactCannon ~= nil, feeder = cfg.hw.feeder ~= nil, feed = self.feed,
       i = i and { a = i.assembled, cc = i.computerControl, y = i.yaw, p = i.pitch, ty = i.targetYaw, tp = i.targetPitch,
         ys = i.yawShaftSpeed, ps = i.pitchShaftSpeed } or nil }
