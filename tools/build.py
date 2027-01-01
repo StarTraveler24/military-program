@@ -12,7 +12,7 @@ SHARED = ["startup.lua"] + ["modules/%s.lua" % m for m in
           ("util", "persistence", "authentication", "communications", "terrain_mapping")]
 ROLES = {
     "vehicle": ("install_vehicle.lua", "Vehicle OS", SHARED + ["vehicle_os.lua", "vehicle_calibration.lua", "vehicle_diagnostics.lua"]
-                + ["modules/%s.lua" % m for m in ("config", "hardware", "pose", "driving", "navigation", "sensors",
+                + ["modules/%s.lua" % m for m in ("config", "hardware", "pose", "driving", "navigation", "sensors", "hull",
                                                   "fuel_management", "equipment", "diagnostics", "state")]),
     "command": ("install_vehicle_command.lua", "Headquarters", SHARED + ["vehicle_command.lua", "modules/interface.lua"]),
     "scout": ("install_scout.lua", "Scout turtle", SHARED + ["scout.lua", "modules/hardware.lua"]),

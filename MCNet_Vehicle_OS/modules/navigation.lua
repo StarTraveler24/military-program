@@ -211,8 +211,30 @@ function M.new(d)
   local self = { mission = nil, path = nil, phase = "idle", retries = 0, note = "" }
   local needPlan, stillSince, backing, turning = false, nil, nil, nil
   local planSeq = 0
+  -- A stalled drive can indicate a corner contact between optical beams.
+  -- Keep guesses local to this trip, never write them to the shared map.
+  local contacts = {}
+  local function rememberContact()
+    local pose = d.pose
+    local x, _, z = pose.point(8, 0, 0)
+    contacts[#contacts + 1] = { x = x, z = z, expires = util.now() + 60000 }
+    if #contacts > 6 then table.remove(contacts, 1) end
+  end
+  local function planningMap()
+    local now = util.now()
+    while contacts[1] and contacts[1].expires <= now do table.remove(contacts, 1) end
+    if #contacts == 0 then return d.map end
+    local active = contacts
+    return { get = function(x, z)
+      for _, c in ipairs(active) do
+        if (x - c.x)^2 + (z - c.z)^2 <= 16 then return terrain.OBSTACLE end
+      end
+      return d.map.get(x, z)
+    end }
+  end
 
   function self.start(mission)
+    if mission ~= self.mission then contacts = {} end
     self.mission, self.attempts, self.goal = mission, 0, nil
     mission.i = mission.i or 1
     self.path, self.retries, self.phase, self.note = nil, 0, "planning", "planning route"
@@ -245,7 +267,7 @@ function M.new(d)
     if d.mapReady and not d.mapReady() then self.note = "receiving map" return end
     needPlan = false
     local seq, t = planSeq, self.target()
-    local path, complete = M.plan(d.map, d.pose.x, d.pose.z, t.x, t.z, {
+    local path, complete = M.plan(planningMap(), d.pose.x, d.pose.z, t.x, t.z, {
       radius = cfg.clearance, maxStep = cfg.maxStep, allowUnknown = self.allowUnknown(),
       horizon = cfg.horizon, maxNodes = cfg.maxNodes, pause = pause,
     })
@@ -274,6 +296,10 @@ function M.new(d)
       d.driving.set(0, 0)
       return
     end
+    -- Cancel any path extension still running in the planner coroutine.
+    planSeq, needPlan, turning = planSeq + 1, false, nil
+    d.driving.set(0, 0)
+    if why == "stuck" then rememberContact() end
     d.log("recovery " .. self.attempts .. ": " .. why)
     self.phase, self.note = "backing", why
     backing = { t = util.now(), x = d.pose.x, z = d.pose.z, steer = (self.attempts % 2 == 0) and 0.7 or -0.7 }
@@ -291,6 +317,7 @@ function M.new(d)
     local speed = pose.speed or 0
 
     if self.phase == "backing" then
+      if d.sensors.waiting() then drv.set(0, 0) return "running" end
       local moved = math.sqrt((pose.x - backing.x) ^ 2 + (pose.z - backing.z) ^ 2)
       if moved > cfg.backup or now - backing.t > 6000 or d.sensors.blockedBehind() then
         replan("replanning after backing up")
@@ -340,6 +367,11 @@ function M.new(d)
     end
     self.note = ""
     local gap, why = d.sensors.ahead()
+    if why and why:match("^sensor ") then
+      drv.set(0, 0)
+      self.phase, self.note = "failed", why
+      return "failed"
+    end
     local ahead = util.clamp(4 + math.abs(speed) * 0.7, 4, 9)
     local aim, seg, off = M.lookahead(self.path, pose.x, pose.z, self.seg, ahead)
     self.seg = seg
@@ -378,7 +410,7 @@ function M.new(d)
     end
     turning = nil
 
-    if gap and gap < cfg.standoff then
+    if gap and gap <= cfg.standoff + 0.1 then
       drv.set(0, 0)
       if math.abs(speed) < 0.5 then recover(why) end
       return "running"
@@ -388,7 +420,7 @@ function M.new(d)
     if f < 0 then steer = r < 0 and -1 or 1
     else steer = util.clamp(2 * r / L2 * drv.turnRadius, -1, 1) end
 
-    local v = cfg.cruise * (1 - 0.6 * math.abs(steer))
+    local v = math.min(cfg.cruise, self.speedLimit or cfg.cruise) * (1 - 0.6 * math.abs(steer))
     if d.map.get(aim.x, aim.z) == terrain.UNKNOWN then v = math.min(v, cfg.unknownSpeed) end
     v = math.min(v, math.sqrt(2 * cfg.decel * math.max(0.2, dist - cfg.arrive * 0.5)))
     if gap then v = math.min(v, math.sqrt(2 * cfg.decel * math.max(0, gap - cfg.standoff)) * 0.8) end

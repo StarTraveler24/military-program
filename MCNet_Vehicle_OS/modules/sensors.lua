@@ -117,7 +117,8 @@ function M.new(cfg, pose, map)
   function self.blockedBehind()
     for _, s in ipairs(cfg.sensors) do
       local r = self.readings[s.name]
-      if s.dir == "rear" and r and r.wall and r.dist < 2.5 then return true end
+      if s.dir == "rear" and (not r or not r.ok or util.now() - r.t > 1500 or
+          (r.wall and r.dist < 2.5)) then return true end
     end
     return false
   end

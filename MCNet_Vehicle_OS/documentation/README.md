@@ -44,6 +44,18 @@ Keyboard driving needs the computer screen. On a monitor, use the on-screen butt
 - Below the fuel reserve it drives home, if a home is set. Otherwise it pauses.
 - Equipment starts safe. It works only when an operator arms it, and it disarms on automatic driving, link loss and emergency stop. The Player Detector still checks for people in the way during automatic driving.
 
+### Braking and obstacle recovery
+
+Use **Brake** in the HQ header while moving, **B** on the Drive page or tank keyboard, or **Missions → Pause**. Resume a saved mission with **Missions → Resume**, or take manual control. Space and E-STOP still cancel the mission and require Clear.
+
+When the tank stalls under forward power, it brakes, backs up and plans around the suspected contact. For 60 seconds the planner avoids a four-block radius near the nose. This estimate stays off the permanent terrain map. A rear sensor can stop reversing if blocked or unavailable. Fit one for rear coverage. Repeated failures pause the mission. A lost front or down sensor during route following also pauses it.
+
+### Hull damage
+
+Connect a Geo Scanner and Physics Assembler. Park the assembled, intact tank until the event log shows **Hull reference saved**. The computer saves two matching scans as a reference in `/mcnet/data/hull.dat`. After a rebuild or scanner move, stop the program, remove that reference and its `.bak` copy if present, then restart while parked.
+
+Every three seconds, the tank checks which reference positions are empty on two consecutive scans. The percentage covers only the scanner's eight-block radius. Any loss raises an alarm, 5% limits autonomous driving to crawl speed and 20% pauses movement until repaired. Resume manually after the alarm clears. Empty or unavailable scans raise a scanner warning. Blocks outside the scan, internal component faults and replacements at occupied positions cannot be identified by this check.
+
 ### Auto aim
 
 Update both HQ and Vehicle OS. With a Player Detector attached and the cannon assembled, open Equip, arm the mount, choose Auto aim and watch the name at HQ. The tank selects the nearest detected player 10–128 blocks from its reference point, excluding known dimension mismatches. It keeps that player until lost, then searches again. Searching disables FIRE. Firing is manual and the vehicle rejects a shot if the displayed name has changed.

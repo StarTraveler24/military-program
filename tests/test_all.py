@@ -129,6 +129,59 @@ def drives_to_waypoints_and_parks():
     assert t.hits == 0
 
 @test
+def brake_keeps_route_for_resume():
+    w, t, v, h = setup()
+    go(h, (0, -80)); h.click("Go", nth=0); w.run(8)
+    h.click("Brake"); w.run(3)
+    assert state(v) == "PAUSED" and abs(t.v) < .05, v.text()
+    h.click("Resume"); w.run(6)
+    assert state(v) == "NAVIGATE" and t.v > 1, log(v)
+
+@test
+def blind_contact_replans():
+    # A post ignored by the optical filter hits the nose.
+    def post(x, z):
+        return (68, "minecraft:stone") if -2 <= x <= 2 and z == -21 else FLAT(x, z)
+    w, t, v, h = setup(dict(x=0, z=0))
+    t.ground = post
+    ray = t.ray
+    def filtered(off, direction):
+        hit, dist, name = ray(off, direction)
+        if name == "minecraft:stone":
+            return (False, 15, "minecraft:air") if direction[0] else (True, 1.5, "minecraft:grass_block")
+        return hit, dist, name
+    t.ray = filtered
+    go(h, (0, -65)); h.click("Go", nth=0)
+    w.run(160, lambda: w.t > 20000 and state(v) == "PARKED")
+    assert t.hits and "stuck" in log(v), (t.hits, log(v))
+    assert state(v) == "PARKED" and math.hypot(t.x, t.z+65) < 5, (t.x,t.z,log(v))
+    assert "EMERGENCY_STOP" not in log(v) and not dead(v)
+
+@test
+def scanner_damage_and_repairs():
+    w, t, v, h = setup()
+    hull = [dict(x=x,y=0,z=z,name="minecraft:iron_block") for x in range(-5,5) for z in range(-5,5)]
+    blocks = hull[:]
+    v.attach("geo_scanner_0", Peripheral("geo_scanner", dict(scanBlocks=(lambda radius: blocks, True))))
+    w.run(10)
+    assert "mcnet/data/hull.dat" in v.files, log(v)
+    go(h, (0, -200)); h.click("Go", nth=0); w.run(6)
+    blocks = []
+    w.run(5)
+    assert state(v) == "NAVIGATE" and "Hull scan unavailable" in log(v), log(v)
+    blocks = hull[7:]
+    w.run(12)
+    assert "7/100 missing" in v.text() and 0 < t.v < 2.5, (v.text(),t.v)
+    blocks = hull[25:]
+    w.run(10)
+    assert state(v) == "PAUSED" and abs(t.v) < .05, v.text()
+    h.click("Resume"); w.run(2)
+    assert state(v) == "PAUSED"
+    blocks = hull
+    w.run(6); h.click("Resume"); w.run(6)
+    assert state(v) == "NAVIGATE" and t.v > 2, (v.text(),log(v))
+
+@test
 def routes_around_a_wall_it_cannot_see_beforehand():
     wall = lambda x, z: (68, "minecraft:stone_bricks") if -25 <= z <= -22 and -12 <= x <= 14 else (63, "minecraft:grass_block")
     w, t, v, h = setup(dict(ground=wall))

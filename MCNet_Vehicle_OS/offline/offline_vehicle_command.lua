@@ -829,7 +829,7 @@ pages[3] = { "Drive", function(d, top, bottom)
     d.button(px, py + 4, "Piv L", hold(0, 0, -1), on, 6) d.button(px + 12, py + 4, "Piv R", hold(0, 0, 1), on, 7)
   end
   d.text(2, bottom - 1, "Keys: W S drive, A D steer, Q E pivot", colors.lightGray)
-  d.text(2, bottom, "SPACE emergency stop", colors.orange)
+  d.text(2, bottom, "B brake   SPACE emergency stop", colors.orange)
 end }
 
 pages[4] = { "Missions", function(d, top, bottom)
@@ -1051,6 +1051,9 @@ local function draw(d)
     d.text(x, 2, v.entry.name, colors.white, nil, 14)
     d.text(x + math.min(14, #v.entry.name) + 1, 2, nice(s), sc(s))
     if v.entry.kind ~= "scout" then
+      if w >= 45 and (s == "MANUAL" or s == "NAVIGATE" or s == "PATROL" or s == "RECOVERY" or s == "RETURN_TO_BASE") then
+        d.button(w - 17, 2, "Brake", function() cmd(v, "pause", nil, "Brake") end, "warn")
+      end
       if s == "EMERGENCY_STOP" then
         d.button(w - 9, 2, "Clear", function() sure("Clear the emergency stop?", function() cmd(v, "clear", nil, "Clear stop") end) end, "warn", 9)
       else d.button(w - 9, 2, "E-STOP", function() cmd(v, "estop", nil, "Emergency stop") end, "stop", 9) end
@@ -1143,6 +1146,7 @@ local function main()
         if a == keys.y or a == keys.enter then local f = confirm confirm = nil f.fn() elseif a == keys.n then confirm = nil end
       elseif displays[1].page == 3 then
         if a == keys.space then cmd(cur(), "estop", nil, "Emergency stop")
+        elseif a == keys.b then cmd(cur(), "pause", nil, "Brake")
         elseif relevant(a) then
           redraw = not held[a]
           if not held[a] then held[a] = true driveTick() end

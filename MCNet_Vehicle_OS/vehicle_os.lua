@@ -34,6 +34,7 @@ hardware.assign(cfg, found)
 if not cfg.code then cfg.code = auth.newCode() end
 config.save(cfg)
 
+local hull = require("hull").new(diag)
 local layout = hardware.layout(cfg.hw.wheels, cfg.forward)
 local pose = poseLib.new(cfg)
 local map = terrainLib.new("map")
@@ -82,6 +83,7 @@ end)
 
 local function pause(why)
   if not st.moving() then return end
+  slam = true
   paused = nav.mission and nav.mission.state or nil
   st.to("PAUSED", why)
 end
@@ -497,7 +499,8 @@ local function housekeeping()
       end
       if bad and bad == driving.lastBad then
         diag.set("wheel", bad, "crit")
-        if st.moving() then st.estop(bad) end
+        if bad:find("wrong way") then pause(bad)
+        elseif st.moving() then st.estop(bad) end
       elseif not bad then diag.set("wheel") end
       driving.lastBad = bad
       diag.set("stress", over and "drivetrain overstressed" or nil, "crit")
@@ -520,6 +523,17 @@ local function housekeeping()
   end
 end
 
+local function scanHull()
+  while true do
+    if assembled == true then
+      hull.update(cfg.hw.scanner, st.name == "PARKED")
+      nav.speedLimit = hull.loss and hull.loss >= 0.05 and cfg.nav.crawl or nil
+      if hull.loss and hull.loss >= 0.20 then pause("major hull loss") end
+    end
+    sleep(3)
+  end
+end
+
 local function watchPeripherals()
   while true do
     local e, name = os.pullEvent()
@@ -536,7 +550,9 @@ local function watchPeripherals()
       slam = not st.moving() or slam
     end
     if e == "peripheral" or e == "peripheral_detach" then
-      hardware.assignAmmo(cfg.hw, hardware.discover())
+      local devices = hardware.discover()
+      hardware.assignAmmo(cfg.hw, devices)
+      if not cfg.hw.scanner or not peripheral.isPresent(cfg.hw.scanner) then cfg.hw.scanner = devices.scanner[1] end
     end
   end
 end
@@ -574,7 +590,7 @@ local function screen()
     end
     for y = 15, h - 3 do line(y, "") end
     line(h - 2, st.name == "MANUAL" and localManual and "W A S D drive   Q E pivot   P park" or "M drive here   P park   C pairing code", colors.white)
-    line(h - 1, st.name == "EMERGENCY_STOP" and "Hold still: X clears the emergency stop" or "SPACE emergency stop", colors.white)
+    line(h - 1, st.name == "EMERGENCY_STOP" and "Hold still: X clears the emergency stop" or "B brake   SPACE emergency stop", colors.white)
     line(h, "Hold Ctrl+T to leave (parks the vehicle first)", colors.gray)
   end
   local function input()
@@ -592,6 +608,7 @@ local function screen()
     elseif e == "key" then
       held[a] = true
       if a == keys.space then st.estop("vehicle computer")
+      elseif a == keys.b then pause("vehicle brake")
       elseif a == keys.x and st.name == "EMERGENCY_STOP" then st.clear("cleared at the vehicle")
       elseif a == keys.p then if st.name ~= "EMERGENCY_STOP" then st.to("PARKED", "vehicle computer") end
       elseif a == keys.c then showCode = not showCode
@@ -630,7 +647,7 @@ sensors.configure()
 term.clear()
 local ok, err = pcall(parallel.waitForAny,
   guard("control", control, true), guard("radio", radio, true), guard("safety checks", housekeeping, true),
-  guard("lookout", lookout, true), guard("planner", planner), guard("worker", worker), guard("trigger", trigger), guard("tracking", tracking),
+  guard("lookout", lookout, true), guard("planner", planner), guard("worker", worker), guard("trigger", trigger), guard("tracking", tracking), guard("hull", scanHull),
   guard("reporter", reporter), guard("gps", gpsLoop), guard("peripherals", watchPeripherals), guard("screen", screen))
 driving.slam()
 equip.safe(true)

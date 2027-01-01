@@ -2,7 +2,7 @@
 -- Settings in /mcnet/data are kept when you run this again to update.
 local ROLE, TITLE = "vehicle", "Vehicle OS"
 local BASE = "https://raw.githubusercontent.com/StarTraveler24/military-program/main/MCNet_Vehicle_OS/"
-local LIST = { "startup.lua", "modules/util.lua", "modules/persistence.lua", "modules/authentication.lua", "modules/communications.lua", "modules/terrain_mapping.lua", "vehicle_os.lua", "vehicle_calibration.lua", "vehicle_diagnostics.lua", "modules/config.lua", "modules/hardware.lua", "modules/pose.lua", "modules/driving.lua", "modules/navigation.lua", "modules/sensors.lua", "modules/fuel_management.lua", "modules/equipment.lua", "modules/diagnostics.lua", "modules/state.lua" }
+local LIST = { "startup.lua", "modules/util.lua", "modules/persistence.lua", "modules/authentication.lua", "modules/communications.lua", "modules/terrain_mapping.lua", "vehicle_os.lua", "vehicle_calibration.lua", "vehicle_diagnostics.lua", "modules/config.lua", "modules/hardware.lua", "modules/pose.lua", "modules/driving.lua", "modules/navigation.lua", "modules/sensors.lua", "modules/hull.lua", "modules/fuel_management.lua", "modules/equipment.lua", "modules/diagnostics.lua", "modules/state.lua" }
 if not http then printError("HTTP is off on this server. Use the offline installer instead.") return end
 local files = {}
 for i, name in ipairs(LIST) do
