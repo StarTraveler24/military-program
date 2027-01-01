@@ -11,4 +11,4 @@ Control software for the VNGR-LC1 tank in the Create: Warzone pack (Minecraft 1.
 | [tests](tests) | Simulated test suite |
 | [tools](tools) | Schematic converter and checker, installer builder |
 
-**Status:** 32 simulated tests pass. The software has not been run in the game yet; see the [test report](MCNet_Vehicle_OS/documentation/TEST_REPORT.md).
+**Status:** 34 simulated tests pass. Setup, position and manual driving work in the game; the rest is not confirmed there yet. See the [test report](MCNet_Vehicle_OS/documentation/TEST_REPORT.md).

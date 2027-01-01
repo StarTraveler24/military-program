@@ -69,6 +69,7 @@ You need 540 ingots if each colour is cut separately. The older steel in your ta
 | Lodestone | 1 | 8 chiseled stone bricks and 1 iron ingot (pack recipe) |
 | Optical Sensor | 5 | Each: amethyst, electron tube, brass casing |
 | Wired modem and cable | 7 or more | CC:Tweaked |
+| Hopper | 1 | Vanilla, for automatic reload |
 | Water bucket | 2 | Sensor filters, not used up |
 
 ## Headquarters

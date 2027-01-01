@@ -520,6 +520,7 @@ local function watchPeripherals()
       end
     elseif e == "peripheral" then
       diag.log("found " .. name)
+      if name:find("hopper") and not cfg.hw.feeder then cfg.hw.feeder = name end
       if name == cfg.hw.modem then util.call(name, "open", link.channel) util.call(name, "open", GPS) end
       slam = not st.moving() or slam
     end

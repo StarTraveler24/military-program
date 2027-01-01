@@ -16,6 +16,8 @@ Start with the message on the tank's screen or the **Diag** page. For a full rep
 | no route: blocked or not surveyed | Move the waypoint, survey the area with a scout, or add the down sensors |
 | no way through found | It searched for 3 minutes without getting closer. Add waypoints around the obstacle |
 | wrong fuel | The medium engine runs on diesel, fuel oil or petroleum. It never mixes fuels |
+| no feed hopper connected | Turn on the modem on the hopper above the cannon mount |
+| no rounds in the chests | Add Autocannon Cartridges or Machine Gun Rounds, and turn on the chest modems |
 | emergency stop is active | Fix the cause, then choose Clear at headquarters or press X on the tank |
 
 ## Headquarters shows OFFLINE

@@ -319,7 +319,8 @@ pages[5] = { "Equip", function(d, top, bottom)
     d.text(2, y, n .. "  " .. name:gsub("^.-:", ""):gsub("_", " "))
     y = y + 1
   end
-  if e.compact then d.button(2, bottom, "Reload compact mount", function() cmd(v, "reload", nil, "Reload") end) end
+  if e.feeder then d.text(30, top + 10, "Feed hopper: " .. num(e.feed), (e.feed or 0) > 0 and colors.lime or colors.orange) end
+  if e.feeder or e.compact then d.button(2, bottom, "Reload now", function() cmd(v, "reload", nil, "Reload") end) end
 end }
 
 local function duration(s) return s and (s > 5400 and ("%.1f h"):format(s / 3600) or ("%.0f min"):format(s / 60)) or "learning..." end
@@ -362,7 +363,7 @@ end }
 local settings = {
   { "nav.cruise", "Cruise speed", 0.5 }, { "nav.clearance", "Clearance", 0.5 }, { "nav.standoff", "Stop distance", 0.5 },
   { "nav.maxStep", "Step height", 1 }, { "nav.playerGap", "Player gap", 1 }, { "nav.allowUnknown", "Unsurveyed ground" }, { "nav.pivot", "Turn on the spot" },
-  { "fuel.reserve", "Fuel reserve %", 5 }, { "fuel.autoReturn", "Return on low fuel" }, { "manualLimit", "Manual power", 0.1 },
+  { "fuel.reserve", "Fuel reserve %", 5 }, { "fuel.autoReturn", "Return on low fuel" }, { "manualLimit", "Manual power", 0.1 }, { "autoReload", "Automatic reload" },
 }
 pages[8] = { "Setup", function(d, top, bottom)
   local v = cur()

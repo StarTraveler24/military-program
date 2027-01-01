@@ -69,19 +69,34 @@ function M.new(cfg, log)
     return r == (on and true or false), r and "assembled" or "not assembled"
   end
 
-  -- Move ammunition from the chests into the mount named in cfg.ammoTarget.
-  function self.reload(count)
-    local target = cfg.hw.ammoTarget or cfg.hw.compactCannon
-    if not target then return false, "no ammunition target set" end
-    local moved = 0
-    count = count or 64
-    for _, chest in ipairs(cfg.hw.chests or {}) do
-      for slot, item in pairs(util.call(chest, "list") or {}) do
-        if moved >= count then break end
-        if M.isAmmo(item.name) then moved = moved + (util.call(chest, "pushItems", target, slot, count - moved) or 0) end
+  -- Move rounds from the chests into the feed hopper (which pushes them into the
+  -- cannon mount by itself), or into a compact mount. The regular mount's own
+  -- inventory is not visible to ComputerCraft. keep: rounds wanted in the hopper.
+  function self.reload(keep)
+    local hopper = cfg.hw.feeder
+    local target = hopper or cfg.hw.compactCannon
+    if not target then return false, "no feed hopper connected" end
+    local accept = hopper and M.isRound or M.isAmmo
+    local have = 0
+    if hopper then
+      for _, item in pairs(util.call(hopper, "list") or {}) do
+        if M.isRound(item.name) then have = have + item.count end
       end
     end
-    return moved > 0, moved > 0 and ("moved " .. moved) or "nothing moved"
+    local moved, want, seen = 0, (keep or 64) - have, false
+    for _, chest in ipairs(cfg.hw.chests or {}) do
+      for slot, item in pairs(util.call(chest, "list") or {}) do
+        if moved >= want then break end
+        if accept(item.name) then
+          seen = true
+          moved = moved + (util.call(chest, "pushItems", target, slot, want - moved) or 0)
+        end
+      end
+    end
+    self.feed = hopper and have + moved or nil
+    if moved > 0 then return true, "moved " .. moved end
+    if want <= 0 then return true, "already full" end
+    return false, seen and "no room" or "no rounds in the chests"
   end
 
   -- Ends the trigger pulse. Call often.
@@ -109,19 +124,27 @@ function M.new(cfg, log)
       end
     end
     self.ammo, self.total = ammo, total
+    -- Loading is not firing: this runs whether or not the equipment is armed.
+    if cfg.hw.feeder and cfg.autoReload then self.reload(32)
+    elseif not cfg.hw.feeder then self.feed = nil end
   end
 
   function self.report()
     local i = self.info
     return { armed = self.armed, fault = self.fault, ammo = self.ammo, n = self.total, fitted = cfg.hw.cannon ~= nil,
-      compact = cfg.hw.compactCannon ~= nil,
+      compact = cfg.hw.compactCannon ~= nil, feeder = cfg.hw.feeder ~= nil, feed = self.feed,
       i = i and { a = i.assembled, cc = i.computerControl, y = i.yaw, p = i.pitch, ty = i.targetYaw, tp = i.targetPitch,
         ys = i.yawShaftSpeed, ps = i.pitchShaftSpeed } or nil }
   end
   return self
 end
 
+-- What an autocannon breech accepts (AutocannonAmmoItem in Create Big Cannons).
+M.ROUNDS = { ["createbigcannons:autocannon_cartridge"] = true, ["createbigcannons:machine_gun_round"] = true }
+function M.isRound(name) return M.ROUNDS[name] or false end
+
 function M.isAmmo(name)
+  if (name or ""):find("empty", 1, true) then return false end
   for _, k in ipairs { "cartridge", "round", "shell", "ammo", "charge", "shot" } do
     if (name or ""):find(k, 1, true) then return true end
   end

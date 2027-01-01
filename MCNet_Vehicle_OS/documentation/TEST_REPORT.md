@@ -1,17 +1,17 @@
 # Test report
 
-Date: 30 December 2026. Version 1.0.0.
+Date: 31 December 2026. Version 1.1.0.
 
-**Nothing in this version has been run in the game yet.** The labels below say how each claim is known.
+**Setup, position and manual driving have been confirmed in the game by the owner.** Everything else is simulated or read from source. The labels below say how each claim is known.
 
 | Label | Meaning |
 |---|---|
 | Simulated | Ran in the test suite: real CC:Tweaked BIOS and programs, simplified physics |
 | From source | Read from the mod files in the pack |
-| Reported in game | Observed by the owner before this version was written |
+| Reported in game | Observed by the owner |
 | Untested | Needs a test in the game |
 
-## Simulated: 32 of 32 pass
+## Simulated: 34 of 34 pass
 
 | Test | Result |
 |---|---|
@@ -37,6 +37,8 @@ Date: 30 December 2026. Version 1.0.0.
 | Low fuel returns home and wrong fuel is not mixed | Pass |
 | Refuels and learns consumption | Pass |
 | Equipment needs arming and disarms itself | Pass |
+| Hopper is kept filled with usable rounds only | Pass |
+| No hopper means no reload and no errors | Pass |
 | Armed equipment goes safe on link loss | Pass |
 | Waits for a player in the way | Pass |
 | Gps backup works from wired modem | Pass |
@@ -64,6 +66,9 @@ The simulated tank has invented acceleration, grip and turning. These tests show
 
 ## Reported in game
 
+- Setup step 3 matched all six wheels to their relays.
+- Lodestone position matched F3 within about a block. Heading was right.
+- Headquarters link, engine refuelling and manual driving work.
 - Wheel steering and brakes, relays reversing single wheels, and the wheel to relay pairs.
 - Cannon mount computer control, which can drop out when the shaft speed changes.
 - Ender Modem messages, fuel transfer, 98,304 SU capacity and 0.1 mB per tick fuel use.
@@ -89,4 +94,5 @@ The simulated tank has invented acceleration, grip and turning. These tests show
 | 8 | Emergency stop | From headquarters at low speed |
 | 9 | Turning on the spot | Q and E on the Drive page |
 | 10 | Edge and water sensing | Drive slowly toward a 3-block drop with a hand on Space |
-| 11 | Staying loaded far away | [Chunky Turtle test](TROUBLESHOOTING.md#does-the-chunky-turtle-keep-the-tank-running) |
+| 11 | Aim, fire and automatic reload | Equip page, with the barrel pointing somewhere safe |
+| 12 | Staying loaded far away | [Chunky Turtle test](TROUBLESHOOTING.md#does-the-chunky-turtle-keep-the-tank-running) |

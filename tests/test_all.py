@@ -273,6 +273,22 @@ def equipment_needs_arming_and_disarms_itself():
     h.click("E-STOP"); w.run(2); h.click("SAFE - arm"); h.click("Yes"); w.run(2); assert not g["cc"] and g["fired"] == 1
 
 @test
+def hopper_is_kept_filled_with_usable_rounds_only():
+    w, t, v, h = setup(hopper=True); w.run(4)
+    ok = {"createbigcannons:autocannon_cartridge", "createbigcannons:machine_gun_round"}
+    assert len(t.hopper) == 32 and set(t.hopper) <= ok and t.cannon["fired"] == 0 and not t.cannon["cc"], t.hopper
+    del t.hopper[:10]; w.run(4); assert len(t.hopper) == 32
+    page(h, "Equip"); assert "Feed hopper: 32" in h.text(), h.text()
+    if SHOTS: h.png(SHOTS / "hq_equipment.png")
+    h.click("Reload now"); w.run(2); assert len(t.hopper) > 32 and set(t.hopper) <= ok, (len(t.hopper), h.text())
+    del t.hopper[:]; w.run(6); del t.hopper[:]; w.run(6); assert t.chest[1][1] == 12 and t.chest[2][1] == 3 and t.chest[3][1] == 9
+    assert not dead(v), log(v)
+
+@test
+def no_hopper_means_no_reload_and_no_errors():
+    w, t, v, h = setup(); w.run(6); page(h, "Equip"); assert "Feed hopper" not in h.text() and "Reload" not in h.text() and t.hopper == [] and not dead(v)
+
+@test
 def armed_equipment_goes_safe_on_link_loss():
     w, t, v, h = setup()
     page(h, "Equip"); h.click("SAFE - arm"); h.click("Yes"); w.run(2); assert t.cannon["cc"]

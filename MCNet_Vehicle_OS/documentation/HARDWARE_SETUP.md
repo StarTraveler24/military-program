@@ -41,6 +41,17 @@ Setup asks where the table and sensors sit. Count blocks from the **centre of th
 
 Each relay powers its gearshift from one side only, because redstone from the other sides can leak into the wheel mounts. Setup step 3 finds the right side and wheel for every relay by itself, with the brakes on. It also works if you rename or replace blocks.
 
+## Automatic reload
+
+ComputerCraft cannot put items into the regular cannon mount, but a hopper can. The program keeps the hopper filled from the chests, and the hopper loads the cannon.
+
+1. Put a **hopper** in the empty block directly on top of the cannon mount, under the cannon. Its spout must point **down** into the mount. Keep redstone away from it.
+2. Put a wired modem on the hopper and on each ammunition chest, connect them to the tank's cable, and right-click each modem so it turns red.
+3. Put **Autocannon Cartridges** or **Machine Gun Rounds** in the chests. Nothing else is moved, because the breech accepts nothing else.
+4. Take any ammo container out of the breech. While one is fitted, the breech takes no loose rounds.
+
+The hopper loads only while the cannon is assembled. Loading never fires the cannon. Switch it off under **Setup**, **Automatic reload**.
+
 ## Keeping it running
 
 - **Chunk loading:** the Chunky Turtle loads the tank's own storage area. Whether that keeps the ground under a moving tank loaded is not known. See [Troubleshooting](TROUBLESHOOTING.md#does-the-chunky-turtle-keep-the-tank-running).

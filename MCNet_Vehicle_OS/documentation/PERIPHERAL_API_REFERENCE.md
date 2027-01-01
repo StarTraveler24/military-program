@@ -49,6 +49,8 @@ Read from the mod files of the pack: Create Aeronautics 1.3.3, Sable 2.0.6, Crea
 
 `getInfo()` returns `computerControl, assembled, yaw, pitch, targetYaw, targetPitch, yawShaftSpeed, pitchShaftSpeed, x, y, z`.
 
+The regular mount passes items from hoppers to the breech, which holds 5 rounds, but it is not an inventory for ComputerCraft. `pushItems` to it fails.
+
 The compact mount offers only inventory methods.
 
 ## Fuel

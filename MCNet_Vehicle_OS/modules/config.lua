@@ -3,7 +3,7 @@ local util = require("util")
 local store = require("persistence")
 local M = {}
 
-M.VERSION = "1.0.0"
+M.VERSION = "1.1.0"
 
 M.defaults = {
   name = "VNGR-LC1", profile = "warzone-tank",
@@ -13,7 +13,7 @@ M.defaults = {
   positionSource = "auto",           -- auto, lodestone or gps
   navOffset = { f = 0, u = 0, r = 0 }, modemOffset = { f = 0, u = 0, r = 0 },
   tableHeight = 2.5,                 -- Navigation Table centre above the ground
-  sensors = {}, manualLimit = 1, manualTimeout = 750,
+  sensors = {}, autoReload = true, manualLimit = 1, manualTimeout = 750,
   nav = {
     cruise = 4, unknownSpeed = 2.5, crawl = 1.2, decel = 2.5, clearance = 6.5, maxStep = 1, maxDrop = 1.6, maxTilt = 28,
     arrive = 3, standoff = 3, offRoute = 7, backup = 9, pivot = true, maxRetries = 4, stuckMs = 5000, noProgressMs = 180000,
@@ -33,7 +33,7 @@ function M.save(cfg) return store.save("config.dat", cfg) end
 M.remote = {
   ["nav.cruise"] = { 1, 12 }, ["nav.clearance"] = { 3, 10 }, ["nav.standoff"] = { 1, 8 }, ["nav.maxStep"] = { 0, 2 },
   ["nav.playerGap"] = { 4, 20 }, ["nav.allowUnknown"] = "boolean", ["nav.pivot"] = "boolean", ["fuel.reserve"] = { 5, 60 },
-  ["fuel.autoReturn"] = "boolean", ["manualLimit"] = { 0.2, 1 },
+  ["fuel.autoReturn"] = "boolean", ["autoReload"] = "boolean", ["manualLimit"] = { 0.2, 1 },
 }
 function M.get(cfg, path)
   for k in path:gmatch("[^.]+") do cfg = type(cfg) == "table" and cfg[k] or nil end

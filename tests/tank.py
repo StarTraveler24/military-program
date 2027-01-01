@@ -130,7 +130,7 @@ class Tank:
             isLiftedUp=(lambda: False, False), getExtension=(lambda: 0.3, False), getTouchingFriction=(lambda: 1.0, False), isOverstressed=(lambda: False, False),
             getSelfId=(lambda: packed(w["x"], w["y"], w["z"]), False)))
 
-    def wire(self, c, engine="medium_engine_0", nav=True, assembler=True):
+    def wire(self, c, engine="medium_engine_0", nav=True, assembler=True, hopper=False):
         c.hubs.add("back")
         c.pos = self.modem_pos
         for n in self.wheels: c.remote[n] = self.wheel_p(n)
@@ -162,7 +162,16 @@ class Tank:
         c.remote["cannon_mount_0"] = Peripheral("cannon_mount", dict(setComputerControl=(lambda v: g.__setitem__("cc", v), True), isComputerControl=(lambda: g["cc"], True),
             setTargetAngles=(aim, True), fire=(fire, True), assemble=(lambda v: g.__setitem__("asm", v) or v, True),
             getInfo=(lambda: dict(computerControl=g["cc"], assembled=g["asm"], yaw=g["yaw"], pitch=g["pitch"], targetYaw=g["ty"], targetPitch=g["tp"], yawShaftSpeed=32, pitchShaftSpeed=32, x=20480007, y=72, z=20479989), True)))
-        c.remote["minecraft:chest_0"] = Peripheral(["minecraft:chest", "inventory"], dict(size=(lambda: 27, True), list=(lambda: {1: {"name": "createbigcannons:ap_shell", "count": 12}, 2: {"name": "minecraft:bread", "count": 3}}, True), pushItems=(lambda *a: 0, True)))
+        self.chest = {1: ["createbigcannons:ap_shell", 12], 2: ["minecraft:bread", 3], 3: ["createbigcannons:empty_autocannon_cartridge", 9], 4: ["createbigcannons:autocannon_cartridge", 50], 5: ["createbigcannons:machine_gun_round", 20]}
+        self.hopper = []
+        listing = lambda inv: {k: {"name": n, "count": q} for k, (n, q) in inv.items() if q}
+        def put(to, slot, lim=64):
+            if not to.startswith("minecraft:hopper"): raise LuaError("Target '%s' is not an inventory" % to)
+            n = int(min(lim, self.chest[int(slot)][1])); self.chest[int(slot)][1] -= n
+            self.hopper += [self.chest[int(slot)][0]] * n
+            return n
+        c.remote["minecraft:chest_0"] = Peripheral(["minecraft:chest", "inventory"], dict(size=(lambda: 27, True), list=(lambda: listing(self.chest), True), pushItems=(put, True)))
+        if hopper: c.remote["minecraft:hopper_0"] = Peripheral(["minecraft:hopper", "inventory"], dict(size=(lambda: 5, True), list=(lambda: {i + 1: {"name": n, "count": self.hopper.count(n)} for i, n in enumerate(sorted(set(self.hopper)))}, True), pushItems=(lambda *a: 0, True)))
         c.remote["player_detector_0"] = Peripheral("player_detector", dict(getOnlinePlayers=(lambda: list(self.players), True),
             getPlayer=(lambda n, *a: dict(zip("xyz", self.players[n])) if n in self.players else {}, True)))
         c.modem("modem_3")

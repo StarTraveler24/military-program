@@ -831,11 +831,12 @@ function M.assign(cfg, found)
   hw.tanks = tanks
   hw.wheels = found.wheel
   hw.relays = found.relay
-  local chests = {}
+  local chests, feeder = {}, nil
   for _, n in ipairs(found.inventory) do
-    if not n:find("cannon") and not n:find("wheel") and not n:find("navigation") then chests[#chests + 1] = n end
+    if n:find("hopper") then feeder = feeder or n
+    elseif not n:find("cannon") and not n:find("wheel") and not n:find("navigation") then chests[#chests + 1] = n end
   end
-  hw.chests = chests
+  hw.chests, hw.feeder = chests, feeder
   for _, n in ipairs(found.inventory) do if n:find("compact_cannon") then hw.compactCannon = n end end
   return hw
 end
