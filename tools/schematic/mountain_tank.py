@@ -21,11 +21,11 @@ def slope(c, facing):                         # thick side toward `facing`, slop
     return ('copycats:copycat_slope', {'half': 'top', 'facing': facing, 'waterlogged': 'false'}, skin(c))
 def skin(c):
     return [['Item', 10, [['count', 3, 1], ['id', 8, c]]], ['Material', 10, [['Name', 8, c]]], ['id', 8, 'copycats:copycat'], ['EnableCT', 1, 1]]
-def cable(*sides, modem='none'):
-    p = {s: 'true' if s in sides else 'false' for s in ('north', 'south', 'east', 'west', 'up', 'down')}
-    return ('computercraft:cable', dict(p, cable='true', modem=modem, waterlogged='false'), [['id', 8, 'computercraft:cable']])
-MODEM = ('computercraft:wired_modem_full', {'modem': 'false', 'peripheral': 'false'}, [['id', 8, 'computercraft:wired_modem_full']])
-def sensor(target): return ('simulated:optical_sensor', {'facing': 'west', 'target': target, 'powered': 'false'}, [['id', 8, 'simulated:optical_sensor']])
+# peripheral=true is how the game stores a modem that was clicked red; it reconnects by itself when placed
+MODEM = ('computercraft:wired_modem_full', {'modem': 'false', 'peripheral': 'true'}, [['id', 8, 'computercraft:wired_modem_full']])
+# Create leaves the turtle's contents out when it places a schematic; other tools keep them
+TURTLE = ('computercraft:turtle_normal', {'facing': 'east', 'waterlogged': 'false'},
+          [['id', 8, 'computercraft:turtle_normal'], ['On', 1, 0], ['Fuel', 3, 0], ['LeftUpgrade', 10, [['id', 8, 'advancedperipherals:chunky_turtle']]]])
 TABLE = ('simulated:navigation_table', {'facing': 'up'}, [['id', 8, 'simulated:navigation_table']])
 
 REMOVE = [(9, 0, 2), (9, 0, 8)]                                       # lowest ladder rung
@@ -40,17 +40,8 @@ for x in (7, 11, 14):                                                 # V-shaped
 for z in (4, 5, 6): SET[(14, 0, z)] = lambda c: slope(c, 'west')      # tail slope, two blocks high
 for z in range(2, 9): SET[(15, 1, z)] = lambda c: slope(c, 'west')
 NEW = {(9, 0, 4): steel(O), (12, 0, 4): steel(G), (9, 0, 6): steel(G), (12, 0, 6): steel(B)}   # close the belly gaps
-# sensors: three looking forward at the bottom of the nose, two looking down ahead of it
-for z in (3, 5, 7): NEW[(6, 0, z)] = sensor('wall')
-for z in (3, 7): NEW[(4, 2, z)] = sensor('floor')
-# their wiring, all behind the outer nose armour except the two modems the down sensors sit on
-# (a full-block modem would also touch the front wheel mounts and list them twice)
-for z in (3, 5, 7): NEW[(6, 1, z)] = cable('up', 'down', modem='down_off')
-NEW.update({(5, 2, 3): MODEM, (5, 2, 7): MODEM,
-            (6, 2, 3): cable('down', 'east', 'west', 'south'), (6, 2, 7): cable('down', 'east', 'west'),
-            (6, 2, 5): cable('down', 'north'), (6, 2, 4): cable('south', 'east', 'north'),
-            (13, 3, 4): TABLE, (14, 3, 4): MODEM})
-JOIN = {(7, 2, 3): 'west', (7, 2, 7): 'west', (7, 2, 4): 'west', (14, 2, 4): 'up'}    # existing cables that gain a side
+NEW.update({(13, 3, 4): TABLE, (14, 3, 4): MODEM, (14, 3, 5): TURTLE})    # the turtle replaces a bare copycat ladder
+JOIN = {(14, 2, 4): 'up'}                                             # existing cable that gains a side
 PLATES = {(x, 2, z): (x, 4, z + (1 if z == 1 else -1)) for x in (10, 11, 12) for z in (1, 9)}   # above the tires
 
 def colour_of(name, be):

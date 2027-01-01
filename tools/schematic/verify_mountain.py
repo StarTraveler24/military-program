@@ -9,7 +9,7 @@ import gzip, nbt, camo_convert as C, mountain_tank as T
 D6 = {'east': (1, 0, 0), 'west': (-1, 0, 0), 'up': (0, 1, 0), 'down': (0, -1, 0), 'south': (0, 0, 1), 'north': (0, 0, -1)}
 OPP = {'east': 'west', 'west': 'east', 'up': 'down', 'down': 'up', 'north': 'south', 'south': 'north'}
 PERIPHERAL = ('offroad:wheel_mount', 'computercraft:redstone_relay', 'computercraft:computer', 'computercraft:wireless_modem', 'petrochem:medium_engine', 'minecraft:chest',
-              'advancedperipherals:', 'createbigcannons:cannon_mount', 'simulated:optical_sensor', 'simulated:navigation_table', 'createpropulsion:platinum_fluid_tank', 'simulated:physics_assembler')
+              'advancedperipherals:', 'createbigcannons:cannon_mount', 'simulated:navigation_table', 'computercraft:turtle', 'createpropulsion:platinum_fluid_tank', 'simulated:physics_assembler')
 step = lambda p, s: tuple(a + b for a, b in zip(p, D6[s]))
 def read(fn):
     _, r = nbt.load(fn); d = nbt.simp(10, r); return d, {tuple(b['pos']): (d['palette'][b['state']]['Name'], d['palette'][b['state']].get('Properties') or {}, b.get('nbt') or {}) for b in d['blocks']}
@@ -66,14 +66,12 @@ def main(a, b, mods=None):
     say(set(a0) <= set(a1), 'all %d original modem connections kept' % len(a0))
     n0 = collections.Counter(o for o, _ in a0); n1 = collections.Counter(o for o, _ in a1)
     say(all(n1[o] == n0.get(o, 1) for o in n1), 'no peripheral is connected twice'); new = sorted(set(n1) - set(n0))
-    say(new == sorted(p for p, v in Y.items() if v[0] in ('simulated:optical_sensor', 'simulated:navigation_table')), 'Navigation Table and 5 Optical Sensors connected: %s' % new)
-    for p, v in Y.items():
-        if v[0] == 'simulated:optical_sensor':
-            s = 'down' if v[1]['target'] == 'floor' else v[1]['facing']; q = step(p, s); hit = None
-            while all(0 <= q[i] < B['size'][i] for i in range(3)):
-                if q in Y: hit = q
-                q = step(q, s)
-            say(hit is None, 'sensor %s looks %s past the hull' % (p, s))
+    say(new == sorted(p for p, v in Y.items() if v[0] in ('computercraft:turtle_normal', 'simulated:navigation_table')) and len(new) == 2, 'Navigation Table and Chunky Turtle connected: %s' % new)
+    off = [p for p, v in Y.items() if v[1].get('peripheral') == 'false' or (v[0].endswith(':cable') and v[1]['modem'] != 'none' and not v[1]['modem'].endswith('_peripheral'))]
+    say(not off, 'every wired modem is saved switched on %s' % (off or ''))
+    say(not any('optical_sensor' in v[0] for v in Y.values()), 'no Optical Sensors')
+    say([v[2].get('LeftUpgrade') for v in Y.values() if 'turtle' in v[0]] == [{'id': 'advancedperipherals:chunky_turtle'}], 'one turtle, with the chunky upgrade')
+    say(all(X[p] == Y.get(p) for p in X if p[0] < 7), 'nose identical to the original')
     todo, seen = [next(iter(Y))], set()
     while todo:
         p = todo.pop()
@@ -88,7 +86,7 @@ def main(a, b, mods=None):
     say(not lost, 'every new slope has a matching steel camouflage skin')
     open_ = [p for p in Y if p[1] == 1 and Y[p][0].startswith(('create:', 'computercraft:redstone', 'offroad:')) and (p[0], 0, p[2]) not in Y]
     say(not open_, 'armour under every drivetrain block, relay and wheel mount')
-    be_need = [p for p, v in Y.items() if v[0].startswith(('simulated:', 'computercraft:', 'copycats:', 'offroad:', 'petrochem:')) and 'id' not in v[2] and v[0] in {u[0] for u in X.values() if 'id' in u[2]} | {'simulated:optical_sensor', 'simulated:navigation_table'}]
+    be_need = [p for p, v in Y.items() if v[0].startswith(('simulated:', 'computercraft:', 'copycats:', 'offroad:', 'petrochem:')) and 'id' not in v[2] and v[0] in {u[0] for u in X.values() if 'id' in u[2]} | {'simulated:navigation_table', 'computercraft:turtle_normal'}]
     say(not be_need, 'block entities carry their id')
     if mods:
         want = {(q['Name'], json.dumps(q.get('Properties') or {}, sort_keys=True)) for q in B['palette']}; names = {n for n, _ in want} | {'offroad:monstrous_tire'}

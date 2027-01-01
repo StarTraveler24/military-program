@@ -21,8 +21,7 @@ Park on level ground, disassemble, and support it on blocks. Coordinates are sch
 3. **Cut the tail.** Remove the row at y = 0, x = 15 and the five thin plates at y = 1, x = 16. Turn y = 0, x = 14, z = 4 to 6 and y = 1, x = 15, z = 2 to 8 into upside-down slopes rising to the rear.
 4. **Close the belly.** Put hardened steel in the four gaps at y = 0: x = 9 and 12, z = 4 and 6.
 5. **Move the nameplates** from y = 2 up to y = 4, against the top rail, so the tires do not hide them.
-6. **Add the sensors, table and cables.** Use the positions in the [hardware specification](HARDWARE_SPEC.md#navigation-table-and-sensors). Load the schematic as a hologram for the cable route behind the nose.
-   Use **flat** modems on top of the three front sensors. A full-block modem there would also touch the front wheels and list them twice.
+6. **Add the table, modem and turtle.** Navigation Table at (13, 3, 4), full-block Wired Modem at (14, 3, 4), and the turtle at (14, 3, 5) in place of the bare copycat ladder. The modem joins the cable right below it.
 7. Swap the tires and apply the settings below.
 
 ## Wheel and engine settings
@@ -44,10 +43,13 @@ The wrench counts "along the tank" in opposite directions on the two sides. In t
 
 ## After building
 
-1. Right-click every new modem until it is **red**: 3 on the front sensors, 2 behind the down sensors, 1 beside the Navigation Table.
-2. Put the lodestone compass in the Navigation Table, and a filled water bucket in each down sensor.
-3. Fuel the engine and assemble the tank.
-4. Run the vehicle setup **from the start**. Old values for table height, top speed and sensors are wrong for this tank.
+1. **Make the turtle chunky.** Create leaves out what is inside a turtle when it places a schematic, so it arrives as a plain one. Put a Chunk Controller in the turtle's **selected slot** and run `equip left` on it. If you built the tank by hand, a ready-made Chunky Turtle works too.
+2. Check that the modem next to the turtle is **red**. It is saved switched on. If you placed it yourself, right-click it once.
+3. Put the lodestone compass in the Navigation Table.
+4. Fuel the engine and assemble the tank.
+5. Run the vehicle setup **from the start**. Old values for table height and top speed are wrong for this tank.
+
+**No Optical Sensors are fitted**, so the tank cannot see walls or drops. Watch it during automatic driving.
 
 The ladder now ends about 2.4 blocks above level ground. Board from a raised block.
 
