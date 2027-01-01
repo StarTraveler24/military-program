@@ -145,34 +145,46 @@ function M.new(cfg, log)
     return r == (on and true or false), r and "assembled" or "not assembled"
   end
 
-  -- Move rounds from the chests into the feed hopper (which pushes them into the
-  -- cannon mount by itself), or into a compact mount. The regular mount's own
-  -- inventory is not visible to ComputerCraft. keep: rounds wanted in the hopper.
-  function self.reload(keep)
-    local hopper = cfg.hw.feeder
-    local target = hopper or cfg.hw.compactCannon
-    if not target then return false, "no feed hopper connected" end
-    local accept = hopper and M.isRound or M.isAmmo
+  -- Top up loose rounds only. A box item inside a chest is not an inventory.
+  local function transfer(keep)
+    local target = cfg.hw.cannonInput or cfg.hw.feeder
+    if not target then return false, "no wired input" end
+    local contents = util.call(target, "list")
+    if not contents then return false, "input offline" end
     local have = 0
-    if hopper then
-      for _, item in pairs(util.call(hopper, "list") or {}) do
-        if M.isRound(item.name) then have = have + item.count end
-      end
+    for _, item in pairs(contents) do
+      if M.isRound(item.name) then have = have + item.count end
     end
-    local moved, want, seen = 0, (keep or 64) - have, false
-    for _, chest in ipairs(cfg.hw.chests or {}) do
-      for slot, item in pairs(util.call(chest, "list") or {}) do
+    self.feed = have
+    local want = (keep or 64) - have
+    if want <= 0 then return true, "already full" end
+    local moved, seen, failed = 0, false, false
+    for _, source in ipairs(cfg.hw.chests or {}) do
+      if moved >= want then break end
+      local items = util.call(source, "list")
+      if not items then failed = true end
+      for slot, item in pairs(items or {}) do
         if moved >= want then break end
-        if accept(item.name) then
+        if M.isRound(item.name) then
           seen = true
-          moved = moved + (util.call(chest, "pushItems", target, slot, want - moved) or 0)
+          local count = util.call(source, "pushItems", target, slot, want - moved)
+          if count then moved = moved + count else failed = true end
         end
       end
     end
-    self.feed = hopper and have + moved or nil
+    self.feed = have + moved
     if moved > 0 then return true, "moved " .. moved end
-    if want <= 0 then return true, "already full" end
-    return false, seen and "no room" or "no rounds in the chests"
+    if failed then return false, "transfer failed" end
+    return false, seen and "full or rejected" or "no loose rounds"
+  end
+
+  function self.reload(keep)
+    if self.loading then return false, "reload busy" end
+    self.loading = true
+    local ok, msg = transfer(keep)
+    self.loading = false
+    self.loadStatus = msg
+    return ok, msg
   end
 
   -- Ends the trigger pulse. Call often.
@@ -193,6 +205,10 @@ function M.new(cfg, log)
       elseif self.armed and not info.computerControl then self.fault = "computer control lost"
       elseif (info.yawShaftSpeed or 0) == 0 and (info.pitchShaftSpeed or 0) == 0 then self.fault = "no shaft power" end
     end
+    -- Loading is not firing: this runs whether or not the equipment is armed.
+    if not (cfg.hw.cannonInput or cfg.hw.feeder) then
+      self.feed, self.loadStatus = nil, nil
+    elseif cfg.autoReload then self.reload(32) end
     local ammo, total = {}, 0
     for _, chest in ipairs(cfg.hw.chests or {}) do
       for _, item in pairs(util.call(chest, "list") or {}) do
@@ -200,15 +216,12 @@ function M.new(cfg, log)
       end
     end
     self.ammo, self.total = ammo, total
-    -- Loading is not firing: this runs whether or not the equipment is armed.
-    if cfg.hw.feeder and cfg.autoReload then self.reload(32)
-    elseif not cfg.hw.feeder then self.feed = nil end
   end
 
   function self.report()
     local i = self.info
     return { tracking = scan ~= nil, target = self.target, trackError = self.trackError, armed = self.armed, fault = self.fault, ammo = self.ammo, n = self.total, fitted = cfg.hw.cannon ~= nil,
-      compact = cfg.hw.compactCannon ~= nil, feeder = cfg.hw.feeder ~= nil, feed = self.feed,
+      boxes = cfg.hw.ammoBoxes, loadStatus = self.loadStatus, direct = cfg.hw.cannonInput ~= nil, feeder = cfg.hw.feeder ~= nil, feed = self.feed,
       i = i and { a = i.assembled, cc = i.computerControl, y = i.yaw, p = i.pitch, ty = i.targetYaw, tp = i.targetPitch,
         ys = i.yawShaftSpeed, ps = i.pitchShaftSpeed } or nil }
   end

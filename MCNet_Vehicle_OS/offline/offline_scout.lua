@@ -831,14 +831,33 @@ function M.assign(cfg, found)
   hw.tanks = tanks
   hw.wheels = found.wheel
   hw.relays = found.relay
-  local chests, feeder = {}, nil
-  for _, n in ipairs(found.inventory) do
-    if n:find("hopper") then feeder = feeder or n
-    elseif not n:find("cannon") and not n:find("wheel") and not n:find("navigation") then chests[#chests + 1] = n end
-  end
-  hw.chests, hw.feeder = chests, feeder
-  for _, n in ipairs(found.inventory) do if n:find("compact_cannon") then hw.compactCannon = n end end
+  M.assignAmmo(hw, found)
   return hw
+end
+
+-- Rebuild only inventory routes on cable changes. Never use a mount as a source.
+function M.assignAmmo(hw, found)
+  local mounts = util.set(found.cannon)
+  local boxes, storage = {}, {}
+  local direct, compact, hopper
+  for _, n in ipairs(found.inventory) do
+    local block = n:match("([^:]+)$")
+    if n == hw.cannon then direct = n
+    elseif block:find("compact_cannon_mount") then compact = compact or n
+    elseif not mounts[n] and not block:find("cannon_mount") then
+      if block:find("hopper") then hopper = hopper or n
+      elseif block:find("ammo") or block:find("ammunition") then boxes[#boxes + 1] = n
+      elseif not block:find("cannon") and not block:find("wheel") and not block:find("navigation") then
+        storage[#storage + 1] = n
+      end
+    end
+  end
+  hw.ammoBoxes = #boxes
+  for _, n in ipairs(storage) do boxes[#boxes + 1] = n end
+  hw.chests = boxes
+  hw.feeder = not direct and hopper or nil
+  hw.cannonInput = direct or (not hopper and compact or nil)
+  hw.compactCannon = nil -- discard old saved route
 end
 
 -- getSelfId() is the block's packed position (16 hex digits), which gives the

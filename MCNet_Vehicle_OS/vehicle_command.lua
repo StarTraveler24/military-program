@@ -287,7 +287,7 @@ pages[5] = { "Equip", function(d, top, bottom)
   local e = v and v.st and v.st.eq
   if not e then return empty(d, top + 1) end
   local armed = e.armed
-  if not e.fitted then d.text(2, top, "No cannon mount connected.", colors.lightGray)
+  if not e.fitted then d.text(2, top, "No cannon controls connected.", colors.lightGray)
   else
     local x = d.button(2, top, armed and "ARMED - make safe" or "SAFE - arm", function()
       if armed then cmd(v, "arm", false, "Make safe") else sure("Arm the equipment?", function() cmd(v, "arm", true, "Arm") end) end
@@ -317,15 +317,19 @@ pages[5] = { "Equip", function(d, top, bottom)
       end)
     end, off)
   end
-  d.text(2, top + 10, "Ammunition in chests: " .. (e.n or 0), colors.white)
+  d.text(2, top + 10, "Ammo: " .. (e.n or 0) .. "  Boxes: " .. (e.boxes or 0), colors.white)
   local y = top + 11
   for name, n in pairs(e.ammo or {}) do
     if y >= bottom then break end
     d.text(2, y, n .. "  " .. name:gsub("^.-:", ""):gsub("_", " "))
     y = y + 1
   end
-  if e.feeder then d.text(30, top + 10, "Feed hopper: " .. num(e.feed), (e.feed or 0) > 0 and colors.lime or colors.orange) end
-  if e.feeder or e.compact then d.button(2, bottom, "Reload now", function() cmd(v, "reload", nil, "Reload") end) end
+  if e.feeder or e.direct then
+    d.text(30, top + 10, (e.direct and "Direct: " or "Feed hopper: ") .. num(e.feed),
+      (e.feed or 0) > 0 and colors.lime or colors.orange)
+    local x = d.button(2, bottom, "Reload now", function() cmd(v, "reload", nil, "Reload") end)
+    d.text(x, bottom, e.loadStatus or "", colors.lightGray)
+  end
 end }
 
 local function duration(s) return s and (s > 5400 and ("%.1f h"):format(s / 3600) or ("%.0f min"):format(s / 60)) or "learning..." end

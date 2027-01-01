@@ -43,14 +43,15 @@ Each relay powers its gearshift from one side only, because redstone from the ot
 
 ## Automatic reload
 
-ComputerCraft cannot put items into the regular cannon mount, but a hopper can. The program keeps the hopper filled from the chests, and the hopper loads the cannon.
+1. Attach a wired modem to the placed ammo box and another to the receiving inventory. Connect both to the tank computer's wired network and right-click each modem until it turns red.
+2. Put loose **Autocannon Cartridges** or **Machine Gun Rounds** in the box. The box must expose `list`, `size` and `pushItems` and allow extraction. The computer cannot unpack a box item stored inside a chest.
+3. Check **HQ → Equip**. **Boxes** counts inventory names containing `ammo` or `ammunition`. The tank draws from these first, then from ordinary storage. **Setup → Automatic reload** keeps up to 32 rounds in the receiving inventory, subject to capacity and available stock. **Reload now** requests up to 64.
 
-1. Put a **hopper** in the empty block directly on top of the cannon mount, under the cannon. Its spout must point **down** into the mount. Keep redstone away from it.
-2. Put a wired modem on the hopper and on each ammunition chest, connect them to the tank's cable, and right-click each modem so it turns red.
-3. Put **Autocannon Cartridges** or **Machine Gun Rounds** in the chests. Nothing else is moved, because the breech accepts nothing else.
-4. Take any ammo container out of the breech. While one is fitted, the breech takes no loose rounds.
+**Direct** means the selected cannon exposes an inventory, or a compact mount is connected without a hopper. The mount decides which rounds it accepts. An inventory connection alone does not establish aim or fire control. If HQ shows **full or rejected** with an empty input, check the ammunition and whether that mount accepts insertion.
 
-The hopper loads only while the cannon is assembled. Loading never fires the cannon. Switch it off under **Setup**, **Automatic reload**.
+**Feed hopper** is the route for the regular cannon mount, which does not expose an inventory. Put a hopper directly above the mount, spout pointing down, and attach the receiving modem to the hopper. Keep redstone away. Assemble the cannon and remove any ammo container from the breech so it can accept loose rounds. The displayed count is the hopper supply, not the breech count.
+
+Use one receiving mount or hopper per network. Reloading does not fire the cannon.
 
 ## Keeping it running
 
