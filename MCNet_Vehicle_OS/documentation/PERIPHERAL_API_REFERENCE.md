@@ -70,3 +70,5 @@ These blocks use their stored position, not their place in the world:
 ## Radio
 
 Sable corrects modem distances for vehicles, so GPS should work on board. The stock `gps.locate()` ignores modems reached over cable, so the vehicle has its own solver.
+
+A wireless modem measures from the lower corner of the block it is attached to, not from the modem itself.

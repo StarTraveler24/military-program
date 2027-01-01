@@ -14,9 +14,10 @@ Three programs share one encrypted radio link:
 1. [Materials](MATERIAL_REQUIREMENTS.md)
 2. [Hardware setup](HARDWARE_SETUP.md)
 3. [Installation](INSTALLATION.md)
-4. [Troubleshooting](TROUBLESHOOTING.md)
-5. [Peripheral API reference](PERIPHERAL_API_REFERENCE.md)
-6. [Test report](TEST_REPORT.md)
+4. [Private GPS and automatic calibration](PRIVATE_GPS.md)
+5. [Troubleshooting](TROUBLESHOOTING.md)
+6. [Peripheral API reference](PERIPHERAL_API_REFERENCE.md)
+7. [Test report](TEST_REPORT.md)
 
 ## Headquarters pages
 

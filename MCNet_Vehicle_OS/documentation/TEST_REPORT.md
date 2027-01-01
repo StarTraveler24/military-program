@@ -1,6 +1,6 @@
 # Test report
 
-Date: 31 December 2026. Version 1.1.0.
+Date: 31 December 2026. Version 1.2.0.
 
 **Setup, position and manual driving have been confirmed in the game by the owner.** Everything else is simulated or read from source. The labels below say how each claim is known.
 
@@ -11,7 +11,7 @@ Date: 31 December 2026. Version 1.1.0.
 | Reported in game | Observed by the owner |
 | Untested | Needs a test in the game |
 
-## Simulated: 34 of 34 pass
+## Simulated: 42 of 42 pass
 
 | Test | Result |
 |---|---|
@@ -42,6 +42,14 @@ Date: 31 December 2026. Version 1.1.0.
 | Armed equipment goes safe on link loss | Pass |
 | Waits for a player in the way | Pass |
 | Gps backup works from wired modem | Pass |
+| Private GPS host sets up and checks neighbours | Pass |
+| Private GPS gives position and vehicle stays silent | Pass |
+| Private GPS ignores forged, replayed and public hosts | Pass |
+| Private GPS leaves out one wrong host | Pass |
+| Auto calibration measures everything | Pass |
+| Auto calibration corrects wrong settings | Pass |
+| Auto calibration without lodestone or pivot | Pass |
+| Auto calibration stops safely and saves nothing | Pass |
 | Ordinary compass is rejected | Pass |
 | Two vehicles one headquarters | Pass |
 | Calibration finds mixed wiring without moving | Pass |
@@ -75,6 +83,7 @@ The simulated tank has invented acceleration, grip and turning. These tests show
 
 ## From source
 
+- The point a wireless modem measures from (CC:Tweaked 1.120.2).
 - Every method in the [API reference](PERIPHERAL_API_REFERENCE.md).
 - Position from a lodestone compass, heading from the Navigation Table, GPS distances on a vehicle.
 - The mounted Geo Scanner and the Chunky Turtle act on the storage area, not the world.
@@ -95,4 +104,6 @@ The simulated tank has invented acceleration, grip and turning. These tests show
 | 9 | Turning on the spot | Q and E on the Drive page |
 | 10 | Edge and water sensing | Drive slowly toward a 3-block drop with a hand on Space |
 | 11 | Aim, fire and automatic reload | Equip page, with the barrel pointing somewhere safe |
-| 12 | Staying loaded far away | [Chunky Turtle test](TROUBLESHOOTING.md#does-the-chunky-turtle-keep-the-tank-running) |
+| 12 | Private GPS distances on the moving tank | Position with the GPS alone, compare with F3 at two headings |
+| 13 | Automatic calibration | Run it on level ground and compare the table and modem with the real tank |
+| 14 | Staying loaded far away | [Chunky Turtle test](TROUBLESHOOTING.md#does-the-chunky-turtle-keep-the-tank-running) |

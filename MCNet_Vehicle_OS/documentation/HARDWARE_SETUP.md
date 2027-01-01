@@ -31,11 +31,13 @@ An ordinary compass is rejected, because it points at world spawn. Keep the tank
 
 ### GPS instead
 
-Four or more GPS host computers with Ender Modems also work, one of them at a different height. They must stay loaded. GPS replies are not protected against forgery, so lodestone is the better choice.
+Four or more GPS host computers with Ender Modems also work, one of them at a different height. They must stay loaded.
+
+Use [private GPS hosts](PRIVATE_GPS.md): they are signed, and the tank can calibrate itself with them. Replies of public GPS hosts are not protected against forgery.
 
 ## Placement offsets
 
-Setup asks where the table and sensors sit. Count blocks from the **centre of the six wheels**: in the schematic that is on the middle line (z = 5), a third of a block in front of the middle axle (x = 11). Forward is toward the cannon muzzle.
+With [private GPS](PRIVATE_GPS.md) the tank measures the table and modem itself. Otherwise setup asks where the table and sensors sit. Count blocks from the **centre of the six wheels**: in the schematic that is on the middle line (z = 5), a third of a block in front of the middle axle (x = 11). Forward is toward the cannon muzzle.
 
 ## Relays
 

@@ -8,6 +8,7 @@ local hardware = require("hardware")
 local auth = require("authentication")
 local comms = require("communications")
 local poseLib = require("pose")
+local privateGps = require("private_gps")
 local drivingLib = require("driving")
 local navLib = require("navigation")
 local terrainLib = require("terrain_mapping")
@@ -219,6 +220,7 @@ local modemName = comms.findModem(cfg.hw.modem)
 cfg.hw.modem = modemName
 local GPS = 65534
 local gpsFixes
+local ownGps = cfg.gpsCode and cfg.positionSource ~= "lodestone" and privateGps.newReceiver(cfg.gpsCode, poseLib.solveGps) or nil
 
 local function transmit(ch, reply, msg)
   if modemName then pcall(peripheral.call, modemName, "transmit", ch, reply, msg) end
@@ -290,7 +292,7 @@ local function radio()
     while true do os.pullEvent("mcnet_never") end
   end
   util.call(modemName, "open", link.channel)
-  util.call(modemName, "open", GPS)
+  util.call(modemName, "open", ownGps and ownGps.channel or GPS)
   link.send("hello", { name = cfg.name })
   while true do
     local _, side, ch, _, msg, dist = os.pullEvent("modem_message")
@@ -298,6 +300,7 @@ local function radio()
       if ch == link.channel then
         local kind, b = link.receive(msg)
         if kind then onMessage(kind, b) end
+      elseif ownGps and ch == ownGps.channel then ownGps.receive(msg, dist)
       elseif ch == GPS and gpsFixes and dist and type(msg) == "table" and #msg == 3
         and tonumber(msg[1]) and tonumber(msg[2]) and tonumber(msg[3]) and #gpsFixes < 12 then
         gpsFixes[#gpsFixes + 1] = { tonumber(msg[1]), tonumber(msg[2]), tonumber(msg[3]), dist }
@@ -307,6 +310,12 @@ local function radio()
 end
 
 local function gpsLoop()
+  while ownGps do                                  -- listens only, never transmits
+    local x, y, z, t = ownGps.poll(pose.ok and pose or nil)
+    if x then pose.setGps(x, y, z, t) end
+    pose.gpsWhy = ownGps.why
+    sleep(0.1)
+  end
   while true do
     if modemName and cfg.positionSource ~= "lodestone" and (cfg.positionSource == "gps" or pose.source ~= "lodestone" or not pose.ok) then
       gpsFixes = {}
@@ -322,6 +331,7 @@ local function gpsLoop()
 end
 
 local lostPose, driveFault
+local gapFor = 0
 local function safety(now)
   -- Headquarters link
   if link.lastHeard > 0 and link.age() > cfg.linkTimeout then
@@ -493,6 +503,11 @@ local function housekeeping()
       noPower = power and (noPower or util.now()) or nil
       diag.set("power", power and "engine is not turning the wheels" or nil, "warn")
       if noPower and util.now() - noPower > 6000 and st.auto() then pause("no engine power") end
+      if pose.gap then
+        gapFor = pose.gap > 3 and gapFor + 1 or 0
+        diag.set("gap", gapFor >= 5 and ("lodestone and GPS are %.0f blocks apart: run automatic calibration"):format(pose.gap) or nil, "warn")
+      end
+      diag.set("gpshost", ownGps and ownGps.suspect and "GPS host " .. ownGps.suspect .. " has wrong coordinates" or nil, "warn")
       diag.set("pose", not pose.ok and "position: " .. pose.reason or nil, "warn")
     end
     if n % 10 == 0 then
@@ -521,7 +536,7 @@ local function watchPeripherals()
     elseif e == "peripheral" then
       diag.log("found " .. name)
       if name:find("hopper") and not cfg.hw.feeder then cfg.hw.feeder = name end
-      if name == cfg.hw.modem then util.call(name, "open", link.channel) util.call(name, "open", GPS) end
+      if name == cfg.hw.modem then util.call(name, "open", link.channel) util.call(name, "open", ownGps and ownGps.channel or GPS) end
       slam = not st.moving() or slam
     end
   end

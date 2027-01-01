@@ -7,7 +7,7 @@ files["startup.lua"] = [====[
 local f = fs.open("/mcnet/role", "r")
 local role = f and f.readAll():match("%S+") or "vehicle"
 if f then f.close() end
-local program = ({ vehicle = "vehicle_os", command = "vehicle_command", scout = "scout" })[role] or "vehicle_os"
+local program = ({ vehicle = "vehicle_os", command = "vehicle_command", scout = "scout", gps = "gps_host" })[role] or "vehicle_os"
 shell.setPath(shell.path() .. ":/mcnet")
 shell.run("/mcnet/" .. program .. ".lua")
 ]====]
@@ -604,6 +604,7 @@ local hardware = require("hardware")
 local auth = require("authentication")
 local comms = require("communications")
 local poseLib = require("pose")
+local privateGps = require("private_gps")
 local drivingLib = require("driving")
 local navLib = require("navigation")
 local terrainLib = require("terrain_mapping")
@@ -815,6 +816,7 @@ local modemName = comms.findModem(cfg.hw.modem)
 cfg.hw.modem = modemName
 local GPS = 65534
 local gpsFixes
+local ownGps = cfg.gpsCode and cfg.positionSource ~= "lodestone" and privateGps.newReceiver(cfg.gpsCode, poseLib.solveGps) or nil
 
 local function transmit(ch, reply, msg)
   if modemName then pcall(peripheral.call, modemName, "transmit", ch, reply, msg) end
@@ -886,7 +888,7 @@ local function radio()
     while true do os.pullEvent("mcnet_never") end
   end
   util.call(modemName, "open", link.channel)
-  util.call(modemName, "open", GPS)
+  util.call(modemName, "open", ownGps and ownGps.channel or GPS)
   link.send("hello", { name = cfg.name })
   while true do
     local _, side, ch, _, msg, dist = os.pullEvent("modem_message")
@@ -894,6 +896,7 @@ local function radio()
       if ch == link.channel then
         local kind, b = link.receive(msg)
         if kind then onMessage(kind, b) end
+      elseif ownGps and ch == ownGps.channel then ownGps.receive(msg, dist)
       elseif ch == GPS and gpsFixes and dist and type(msg) == "table" and #msg == 3
         and tonumber(msg[1]) and tonumber(msg[2]) and tonumber(msg[3]) and #gpsFixes < 12 then
         gpsFixes[#gpsFixes + 1] = { tonumber(msg[1]), tonumber(msg[2]), tonumber(msg[3]), dist }
@@ -903,6 +906,12 @@ local function radio()
 end
 
 local function gpsLoop()
+  while ownGps do                                  -- listens only, never transmits
+    local x, y, z, t = ownGps.poll(pose.ok and pose or nil)
+    if x then pose.setGps(x, y, z, t) end
+    pose.gpsWhy = ownGps.why
+    sleep(0.1)
+  end
   while true do
     if modemName and cfg.positionSource ~= "lodestone" and (cfg.positionSource == "gps" or pose.source ~= "lodestone" or not pose.ok) then
       gpsFixes = {}
@@ -918,6 +927,7 @@ local function gpsLoop()
 end
 
 local lostPose, driveFault
+local gapFor = 0
 local function safety(now)
   -- Headquarters link
   if link.lastHeard > 0 and link.age() > cfg.linkTimeout then
@@ -1089,6 +1099,11 @@ local function housekeeping()
       noPower = power and (noPower or util.now()) or nil
       diag.set("power", power and "engine is not turning the wheels" or nil, "warn")
       if noPower and util.now() - noPower > 6000 and st.auto() then pause("no engine power") end
+      if pose.gap then
+        gapFor = pose.gap > 3 and gapFor + 1 or 0
+        diag.set("gap", gapFor >= 5 and ("lodestone and GPS are %.0f blocks apart: run automatic calibration"):format(pose.gap) or nil, "warn")
+      end
+      diag.set("gpshost", ownGps and ownGps.suspect and "GPS host " .. ownGps.suspect .. " has wrong coordinates" or nil, "warn")
       diag.set("pose", not pose.ok and "position: " .. pose.reason or nil, "warn")
     end
     if n % 10 == 0 then
@@ -1117,7 +1132,7 @@ local function watchPeripherals()
     elseif e == "peripheral" then
       diag.log("found " .. name)
       if name:find("hopper") and not cfg.hw.feeder then cfg.hw.feeder = name end
-      if name == cfg.hw.modem then util.call(name, "open", link.channel) util.call(name, "open", GPS) end
+      if name == cfg.hw.modem then util.call(name, "open", link.channel) util.call(name, "open", ownGps and ownGps.channel or GPS) end
       slam = not st.moving() or slam
     end
   end
@@ -1233,6 +1248,8 @@ local auth = require("authentication")
 local poseLib = require("pose")
 local drivingLib = require("driving")
 local comms = require("communications")
+local gpsLib = require("private_gps")
+local autocal = require("autocal")
 
 local cfg = config.load()
 local found = hardware.discover()
@@ -1417,6 +1434,255 @@ local function steerStep()
   return true
 end
 
+-- Private GPS code. optional: may be left out to use ordinary GPS hosts.
+local function askGpsCode(optional)
+  print("Private GPS code" .. (optional and ". Enter: " .. (cfg.gpsCode and "keep it. Type none for public GPS" or "use public GPS") or ", shown by your GPS hosts (press C there)") .. ".")
+  while true do
+    write("GPS code" .. (cfg.gpsCode and " [keep]" or "") .. ": ")
+    local s = read()
+    if s == "" and (cfg.gpsCode or optional) then return end
+    if optional and s:lower() == "none" then cfg.gpsCode = nil return end
+    local ok, why = auth.cleanCode(s)
+    if ok then cfg.gpsCode = s return end
+    print(why)
+  end
+end
+
+-- Automatic calibration: drives a few blocks, turns around both ways in small
+-- steps, and works out every position setting from the private GPS. It works on
+-- a copy of the settings, so stopping at any point changes nothing.
+local function autoStep()
+  head("Automatic calibration")
+  local d0 = drivingLib.new(cfg, layout())
+  local ok, why = d0.ready()
+  if not ok then print(why) print("Run steps 1 to 3 first.") return false end
+  if not cfg.hw.nav then print("No Navigation Table. It is needed for the heading.") return false end
+  local modem = comms.findModem(cfg.hw.modem)
+  if not modem then print("No wireless modem.") return false end
+  askGpsCode(false)
+  save()
+
+  local rx = gpsLib.newReceiver(cfg.gpsCode, poseLib.solveGps)
+  print("Listening to your GPS hosts...")
+  local x, y = gpsLib.once(rx, modem, 4)
+  if not x then
+    print("No position: " .. tostring(y))
+    print("Check that the hosts are running and use the same code.")
+    return false
+  end
+  print(("Hearing %d hosts."):format(rx.heard))
+
+  local cal = util.copy(cfg)
+  local meta = util.call(cfg.hw.nav, "hasTarget") and util.call(cfg.hw.nav, "getTargetMetadata")
+  local compass = type(meta) == "table" and meta.kind == "lodestone"
+  local stoneY = cfg.lodestone and cfg.lodestone.y
+  if compass and not stoneY then stoneY = askNum("Y of the lodestone block") end
+  print("")
+  print("The vehicle now drives ITSELF for about 2 minutes: a few blocks forward, a turn, then round and round on the spot.")
+
+  local pose, d = poseLib.new(cal), drivingLib.new(cal, layout())
+  local g, aborted, mode = {}, false, d.canSpin and "spin" or "circle"
+  local right, left, all, flipped = {}, {}, {}, false
+  local function confirm()
+    print(("It needs LEVEL ground, clear for %d blocks all around. Keep people away and the engine on."):format(mode == "spin" and 25 or 40))
+    print("Press any key to stop it.")
+    return yes("Start?", false)
+  end
+  if not confirm() then return false end
+  local function fail(t) error("CAL " .. t, 0) end
+
+  local function work()
+    local function fixAfter(t)
+      local t0 = util.now()
+      while not g.t or g.t <= t do
+        if util.now() - t0 > 5000 then fail("Lost the GPS: " .. (rx.why or "no fix")) end
+        d.step(0, 0.05) sleep(0.05)
+      end
+    end
+    fixAfter(0)
+    local home = { x = g.x, z = g.z }
+    -- Power rises slowly until the vehicle moves. Ends when done() or after limit seconds.
+    local function move(command, done, limit)
+      local t0 = util.now()
+      while true do
+        pose.update()
+        if not pose.attitude then fail("Lost the Navigation Table") end
+        if math.abs(pose.pitch) > 10 or math.abs(pose.roll) > 10 then fail("The ground is not level") end
+        if util.now() - g.t > 2500 then fail("Lost the GPS: " .. (rx.why or "no fix")) end
+        if math.sqrt((g.x - home.x) ^ 2 + (g.z - home.z) ^ 2) > (mode == "spin" and 16 or 31) then fail("It moved too far from the start") end
+        if done() then return end
+        local s = (util.now() - t0) / 1000
+        if s > limit then return end
+        command(math.min(1, 0.35 + 0.12 * math.max(0, s - 1)))
+        d.step(nil, 0.05)
+        sleep(0.05)
+      end
+    end
+    local function turn(command, degrees, limit)
+      local last, sum
+      move(command, function()
+        sum = (sum or 0) + (last and util.wrapDeg(pose.heading - last) or 0)
+        last = pose.heading
+        return math.abs(sum) >= degrees
+      end, limit)
+      d.park() d.step(0, 0.05)
+      return sum
+    end
+    local function rest() d.park() fixAfter(util.now() + 1200) end
+    local function sample()
+      rest()
+      pose.update()
+      local s = { f = pose.fwd, r = pose.right, u = pose.up, m = { g.x, g.y, g.z } }
+      if compass then
+        local nav = cal.hw.nav
+        local dist, dy, angle = util.call(nav, "getDistanceToTarget"), util.call(nav, "getVerticalOffsetToTarget"), util.call(nav, "getRelativeAngle")
+        if dist and dy and angle then
+          local a, b, c = poseLib.lodestoneFix(pose.q, angle, dist, dy, { x = 0, y = 0, z = 0 })
+          if a then s.w = { a, b, c } end
+        end
+        if not s.w then compass = false end
+      end
+      return s
+    end
+
+    print("Driving forward...")
+    local a = { g.x, g.z }
+    move(function(p) d.set(p, 0) end, function() return math.sqrt((g.x - a[1]) ^ 2 + (g.z - a[2]) ^ 2) >= 3 end, 10)
+    rest()
+    pose.update()
+    local along = (g.x - a[1]) * pose.fwd[1] + (g.z - a[2]) * pose.fwd[3]
+    if along < -1 then fail("It went BACKWARD. Run steps 2 and 3 again") end
+    if along < 1 then fail("It barely moved. Check engine power and tires") end
+
+    print("Checking the steering...")
+    local sum = turn(function(p) d.set(p, 1) end, 20, 12)
+    if math.abs(sum) < 8 then fail("Steering did not turn it. Run step 4") end
+    if sum < 0 then
+      flipped = true
+      for _, w in ipairs(layout()) do cal.invertSteer[w.name] = not cal.invertSteer[w.name] or nil end
+    end
+    rest()
+
+    local function legs(dir, list)
+      print("Turning " .. (dir > 0 and "right" or "left") .. "...")
+      for i = 1, 9 do
+        local function command(p) if mode == "spin" then d.spin(p * dir) else d.set(p, dir) end end
+        local got = turn(command, 40, 9)
+        if math.abs(got) < 15 then
+          if mode == "spin" and i == 1 and dir > 0 then error("CIRCLES", 0) end
+          fail("It stopped turning")
+        end
+        if got * dir < 0 then fail("It turned the WRONG way. Run steps 2 and 3 again") end
+        list[i] = sample()
+        all[#all + 1] = list[i]
+      end
+    end
+    legs(1, right)
+    legs(-1, left)
+  end
+
+  local function attempt()
+    local done, err = pcall(parallel.waitForAny,
+      function() os.pullEvent("key") aborted = true end,
+      function() gpsLib.listen(rx, modem, function(a, b, c, t) g.x, g.y, g.z, g.t = a, b, c, t end, g) end, work)
+    d.slam()
+    return done, err
+  end
+  local done, err = attempt()
+  if not done and err == "CIRCLES" then
+    print("")
+    print("It cannot turn on the spot, so it has to drive in circles.")
+    mode = "circle"
+    if not confirm() then print("Nothing was changed.") return false end
+    g.t = nil                                                  -- old fix: wait for a new one
+    done, err = attempt()
+  end
+  if not done then
+    local text = tostring(err):match("^CAL (.*)")
+    if not text then error(err, 0) end
+    print("") print(text .. ".") print("Nothing was changed.")
+    return false
+  end
+  if aborted then print("Stopped by you. Nothing was changed.") return false end
+
+  -- Work it out
+  local wheels = layout()
+  local m, bad = autocal.modem(right, left)
+  if not m then print("Could not measure: " .. bad .. ".") return false end
+  if m.rms > 1 then
+    print(("The turns were too uneven (%.1f blocks). Try again on flatter ground."):format(m.rms))
+    return false
+  end
+  local off
+  if compass then
+    local c = autocal.lodestone(all)
+    local lx, lz = c and math.floor(c.x), c and math.floor(c.z)
+    if not c or c.rms > 0.5 or math.abs(c.x - lx - 0.5) > 0.3 or math.abs(c.z - lz - 0.5) > 0.3 then
+      print("The lodestone and the GPS do not fit together. Check the host coordinates. Nothing was changed.")
+      return false
+    end
+    local u = c.y - (stoneY + 0.5)
+    if math.abs(u) > 8 then
+      print(("The lodestone Y of %.0f cannot be right: it should be near %.0f. Correct it in step 5."):format(stoneY, c.y - 0.5))
+      return false
+    end
+    local f, r
+    f, r, off = autocal.snap(m.f - c.f, m.r - c.r, wheels)
+    for _, s in ipairs(cal.sensors) do                         -- these were measured from the table
+      s.f, s.r = s.f + f - cal.navOffset.f, s.r + r - cal.navOffset.r
+    end
+    cal.lodestone = { x = lx, y = stoneY, z = lz }
+    cal.navOffset = { f = f, u = 0, r = r }
+    cal.modemOffset = { f = f + c.f, u = u, r = r + c.r }
+    cal.positionSource = "auto"
+  else
+    -- A modem measures from a block corner, half a block off the grid.
+    local f, r
+    f, r, off = autocal.snap(m.f + 0.5, m.r + 0.5, wheels)
+    cal.modemOffset = { f = f - 0.5, u = cal.modemOffset.u, r = r - 0.5 }
+    cal.positionSource = "gps"
+  end
+  -- Ground is a whole number; sensors or the last setting tell which one.
+  local guess, n = 0, 0
+  for _, s in ipairs(cal.sensors) do if s.dir == "down" and s.base then guess, n = guess + s.base - s.u, n + 1 end end
+  guess = n > 0 and guess / n or cal.tableHeight
+  pose = poseLib.new(cal)
+  pose.setGps(g.x, g.y, g.z)
+  pose.update()
+  if not pose.ok then print("No position afterwards: " .. pose.reason) return false end
+  local ground = util.round(pose.y - guess)
+  cal.tableHeight = pose.y - ground
+
+  head("Measured")
+  local function place(label, o)
+    print(("%-10s %.1f %s, %.1f %s"):format(label, math.abs(o.f), o.f < 0 and "behind" or "ahead", math.abs(o.r), o.r < 0 and "left" or "right"))
+  end
+  if compass then
+    local l, old = cal.lodestone, cfg.lodestone
+    print(("Lodestone  %d, %d, %d"):format(l.x, l.y, l.z))
+    if old and (old.x ~= l.x or old.z ~= l.z) then print(("           (was set to %s, %s, %s)"):format(tostring(old.x), tostring(old.y), tostring(old.z))) end
+    place("Table", cal.navOffset)
+  end
+  place("Modem", cal.modemOffset)
+  print(("Ground     block Y %d, table %.1f above it"):format(ground - 1, cal.tableHeight))
+  print("Steering   " .. (flipped and "was reversed, corrected" or "correct"))
+  print(("Vehicle    %.1f, %.1f, %.1f"):format(pose.x, pose.y, pose.z))
+  print("Distances are from the centre of the wheels.")
+  if off > 0.35 then
+    if term.isColor() then term.setTextColor(colors.orange) end
+    print(("Not certain: %.1f blocks off the grid. Compare the table or modem with the vehicle."):format(off))
+    term.setTextColor(colors.white)
+  end
+  print("")
+  if not yes("Save this?", true) then print("Nothing was changed.") return false end
+  for _, k in ipairs { "lodestone", "navOffset", "modemOffset", "sensors", "positionSource", "tableHeight", "invertSteer" } do cfg[k] = cal[k] end
+  cfg.done = cfg.done or {}
+  cfg.done[5] = true
+  save()
+  print("Saved. Step 7 measures speed and braking.")
+  return true
+end
+
 local function positionStep()
   head("5. Position")
   local nav = cfg.hw.nav
@@ -1427,7 +1693,9 @@ local function positionStep()
   print("1  Lodestone compass in the Navigation Table (recommended)")
   print("2  GPS hosts")
   print("3  Both: lodestone first, GPS as backup")
+  print("4  Automatic, with your private GPS hosts")
   local c = ask("Choose", cfg.positionSource == "gps" and "2" or (cfg.positionSource == "lodestone" and "1" or "3"))
+  if c == "4" then return autoStep() end
   cfg.positionSource = c == "1" and "lodestone" or (c == "2" and "gps" or "auto")
   if cfg.positionSource ~= "gps" then
     print("")
@@ -1444,13 +1712,17 @@ local function positionStep()
     local m = cfg.modemOffset
     m.f, m.r = askNum("Blocks toward the front", m.f), askNum("Blocks toward the right", m.r)
     m.u = askNum("Blocks above the Navigation Table", m.u)
+    askGpsCode(true)
   end
   save()
 
   local pose = poseLib.new(cfg)
   local modem = comms.findModem(cfg.hw.modem)
   local function read1()
-    if modem and cfg.positionSource ~= "lodestone" then
+    if modem and cfg.gpsCode and cfg.positionSource ~= "lodestone" then
+      local x, y, z, t = gpsLib.once(gpsLib.newReceiver(cfg.gpsCode, poseLib.solveGps), modem)
+      if x then pose.setGps(x, y, z, t) else print("GPS: " .. y) end
+    elseif modem and cfg.positionSource ~= "lodestone" then
       util.call(modem, "open", 65534)
       util.call(modem, "transmit", 65534, 65534, "PING")
       local fixes, t = {}, os.startTimer(0.6)
@@ -1543,15 +1815,30 @@ local function driveStep()
   local d = drivingLib.new(cfg, layout())
   local ok, why = d.ready()
   if not ok then print(why) return false end
+  local modem, rx = comms.findModem(cfg.hw.modem), nil
+  if modem and cfg.gpsCode and cfg.positionSource ~= "lodestone" then
+    rx = gpsLib.newReceiver(cfg.gpsCode, poseLib.solveGps)
+    local x, y, z, t = gpsLib.once(rx, modem)
+    if x then pose.setGps(x, y, z, t) end
+  end
   pose.update()
   if not pose.ok then print("Needs a position: " .. pose.reason) return false end
-  if pose.source ~= "lodestone" then print("This test needs the lodestone source.") return false end
+  if pose.source ~= "lodestone" and not rx then print("This test needs the lodestone or private GPS.") return false end
   print("The vehicle drives FORWARD about 25 blocks, then stops. Clear the way.")
   print("Press any key during the test to stop.")
   if not yes("Start?", false) then return false end
+  if rx then                                                   -- the first fix is old by now
+    local x, y, z, t = gpsLib.once(rx, modem)
+    if x then pose.setGps(x, y, z, t) end
+  end
+  pose.update()
+  if not pose.ok then print("Lost position: " .. pose.reason) return false end
   local x0, z0, h0, top, stopAt, x1, z1, v1 = pose.x, pose.z, pose.fwd, 0, nil, nil, nil, nil
   local aborted
   parallel.waitForAny(function() os.pullEvent("key") aborted = true end, function()
+    if rx then gpsLib.listen(rx, modem, pose.setGps, pose) end
+    while true do os.pullEvent("mcnet_never") end
+  end, function()
     local t0 = util.now()
     while true do
       pose.update()
@@ -1605,7 +1892,7 @@ steps = {
 }
 
 local function run(i)
-  local ok, res = pcall(steps[i][2])
+  local ok, res = pcall(i == "auto" and autoStep or steps[i][2])
   brakes(1)
   if not ok then
     if tostring(res):find("Terminated", 1, true) then error(res, 0) end
@@ -1626,10 +1913,12 @@ while true do
   for i, s in ipairs(steps) do
     print(("%.0f  %-24s %s"):format(i, s[1], cfg.done and cfg.done[i] and "done" or "-"))
   end
+  print(("A  %-24s %s"):format("Automatic calibration", cfg.done and cfg.done.auto and "done" or "-"))
   print("Q  Finish")
   print("")
   local c = ask("Choose")
   if c and c:lower() == "q" then break end
+  if c and c:lower() == "a" then run("auto") end
   if steps[tonumber(c)] then run(tonumber(c)) end
 end
 term.clear() term.setCursorPos(1, 1)
@@ -1680,6 +1969,14 @@ if cfg.hw.nav then
   p(("  relative %s  distance %s  height %s"):format(tostring(util.call(cfg.hw.nav, "getRelativeAngle")),
     tostring(util.call(cfg.hw.nav, "getDistanceToTarget")), tostring(util.call(cfg.hw.nav, "getVerticalOffsetToTarget"))))
   local pose = poseLib.new(cfg)
+  if cfg.gpsCode and cfg.hw.modem then
+    local gps = require("private_gps")
+    local rx = gps.newReceiver(cfg.gpsCode, poseLib.solveGps)
+    local x, y, z, t = gps.once(rx, cfg.hw.modem)
+    if x then pose.setGps(x, y, z, t) end
+    result("Private GPS", x ~= nil, x and ("%.0f hosts"):format(rx.heard) or y)
+    for _, o in pairs(rx.hosts) do p(("  host %d at %d, %d, %d, %.1f away"):format(o.id, o.x, o.y, o.z, o.dist)) end
+  end
   pose.update()
   result("Position", pose.ok, pose.ok and ("%.1f %.1f %.1f heading %.0f"):format(pose.x, pose.y, pose.z, pose.heading) or pose.reason)
 else result("Navigation Table", nil, "not fitted") end
@@ -1724,7 +2021,7 @@ local util = require("util")
 local store = require("persistence")
 local M = {}
 
-M.VERSION = "1.1.0"
+M.VERSION = "1.2.0"
 
 M.defaults = {
   name = "VNGR-LC1", profile = "warzone-tank",
@@ -1732,6 +2029,7 @@ M.defaults = {
   hw = {}, gears = {}, invertSteer = {}, trim = {}, brakeBias = {},
   steerRate = 5, topSpeed = 6,       -- full steer range per second, blocks per second
   positionSource = "auto",           -- auto, lodestone or gps
+  -- gpsCode: code of your private GPS network. When set, public GPS is ignored.
   navOffset = { f = 0, u = 0, r = 0 }, modemOffset = { f = 0, u = 0, r = 0 },
   tableHeight = 2.5,                 -- Navigation Table centre above the ground
   sensors = {}, autoReload = true, manualLimit = 1, manualTimeout = 750,
@@ -1936,7 +2234,8 @@ files["modules/pose.lua"] = [====[
 --   1. lodestone: the table holds a compass bound to a lodestone at known
 --      coordinates; direction + distance + height difference give the position.
 --   2. gps: own solver, because the stock gps.locate() ignores modems that are
---      only reachable over the wired network. GPS replies are unauthenticated.
+--      only reachable over the wired network. Public GPS replies are
+--      unauthenticated; the private network (private_gps.lua) is signed.
 local util = require("util")
 local hardware = require("hardware")
 local M = {}
@@ -2038,7 +2337,30 @@ function M.new(cfg)
   local gps, lode = nil, { d = nil, t = 0 }
   local last
 
-  function self.setGps(x, y, z) gps = { x = x, y = y, z = z, t = util.now() } end
+  -- From the measuring block back to the vehicle reference point.
+  local function shift(x, y, z, o)
+    return x - self.fwd[1] * o.f - self.up[1] * o.u - self.right[1] * o.r,
+      y - self.fwd[2] * o.f - self.up[2] * o.u - self.right[2] * o.r,
+      z - self.fwd[3] * o.f - self.up[3] * o.u - self.right[3] * o.r
+  end
+
+  -- t: when it was measured. Two recent fixes give a velocity, which carries the
+  -- position forward until the next one.
+  function self.setGps(x, y, z, t)
+    t = t or util.now()
+    local new = { x = x, y = y, z = z, t = t, vx = 0, vy = 0, vz = 0 }
+    local dt = gps and (t - gps.t) / 1000
+    if dt and dt > 0.2 and dt < 1.5 then
+      local vx, vy, vz = (x - gps.x) / dt, (y - gps.y) / dt, (z - gps.z) / dt
+      local v = math.sqrt(vx * vx + vy * vy + vz * vz)
+      if v > 0.5 and v < 40 then new.vx, new.vy, new.vz = vx, vy, vz end
+    end
+    gps = new
+  end
+  local function gpsPoint(now)
+    local age = util.clamp((now - gps.t) / 1000, 0, 0.6)
+    return shift(gps.x + gps.vx * age, gps.y + gps.vy * age, gps.z + gps.vz * age, cfg.modemOffset)
+  end
 
   local function axes(q)
     local a = hardware.axes[cfg.forward]
@@ -2054,13 +2376,6 @@ function M.new(cfg)
     return self.x + self.fwd[1] * f + self.up[1] * u + self.right[1] * r,
       self.y + self.fwd[2] * f + self.up[2] * u + self.right[2] * r,
       self.z + self.fwd[3] * f + self.up[3] * u + self.right[3] * r
-  end
-
-  -- From the measuring block back to the vehicle reference point.
-  local function shift(x, y, z, o)
-    return x - self.fwd[1] * o.f - self.up[1] * o.u - self.right[1] * o.r,
-      y - self.fwd[2] * o.f - self.up[2] * o.u - self.right[2] * o.r,
-      z - self.fwd[3] * o.f - self.up[3] * o.u - self.right[3] * o.r
   end
 
   local function fail(why)
@@ -2115,11 +2430,17 @@ function M.new(cfg)
     end
     if not x and cfg.positionSource ~= "lodestone" then
       if gps and now - gps.t < 2500 then
-        x, y, z = shift(gps.x, gps.y, gps.z, cfg.modemOffset)
+        x, y, z = gpsPoint(now)
         src = "gps"
-      else why = (why and why .. "; " or "") .. "no GPS fix" end
+      else why = (why and why .. "; " or "") .. "no GPS fix" .. (self.gpsWhy and ": " .. self.gpsWhy or "") end
     end
     if not x then return fail(why or "no position") end
+    -- Two independent sources: how far apart are they? Only meaningful at rest.
+    self.gap = nil
+    if src == "lodestone" and gps and now - gps.t < 1500 and math.abs(self.speed or 0) < 0.2 then
+      local a, b, c = gpsPoint(now)
+      self.gap = math.sqrt((a - x) ^ 2 + (b - y) ^ 2 + (c - z) ^ 2)
+    end
 
     if last and last.src == src and now > last.t then
       local dt = (now - last.t) / 1000
@@ -3279,9 +3600,239 @@ end
 
 return M
 ]====]
+files["modules/private_gps.lua"] = [====[
+-- Private GPS: signed and encrypted position beacons from your own hosts.
+--
+-- Hosts broadcast together twice a second and vehicles only listen, so a vehicle
+-- never gives itself away by asking. Distance comes from the modem, position
+-- from the signed message. The GPS code is separate from any pairing code.
+local util = require("util")
+local auth = require("authentication")
+local M = {}
+
+M.SLOT = 500         -- all hosts transmit at the same multiple of this, in ms
+M.FRESH_MS = 2000    -- computers share the server clock
+M.COLLECT_MS = 120   -- wait this long for the rest of a round
+
+-- The host id is the message number: it keeps the nonce unique between hosts
+-- that transmit in the same millisecond.
+function M.beacon(keys, id, x, y, z)
+  return auth.seal(keys, "G", util.now(), id, textutils.serialise({ x = x, y = y, z = z }, { compact = true }))
+end
+
+local function miss(fixes, x, y, z)
+  local worst = 0
+  for _, f in ipairs(fixes) do
+    worst = math.max(worst, math.abs(math.sqrt((x - f[1]) ^ 2 + (y - f[2]) ^ 2 + (z - f[3]) ^ 2) - f[4]))
+  end
+  return worst
+end
+
+-- Position from one round. With 5 or more hosts, one wrong host is left out.
+-- Returns x, y, z, id of the host left out; or nil, reason.
+function M.solve(solver, fixes, hint)
+  local x, y, z = solver(fixes, hint)
+  local err = x and miss(fixes, x, y, z) or math.huge
+  if err <= 0.6 or #fixes < 5 then return x, y, z end
+  local best, bad
+  for skip = 1, #fixes do
+    local rest = {}
+    for i, f in ipairs(fixes) do if i ~= skip then rest[#rest + 1] = f end end
+    local a, b, c = solver(rest, hint)
+    if a then
+      local e = miss(rest, a, b, c)
+      if not best or e < best[4] then best, bad = { a, b, c, e }, fixes[skip].id end
+    end
+  end
+  if best and best[4] < 0.6 then return best[1], best[2], best[3], bad end
+  return x, y, z
+end
+
+function M.newReceiver(code, solver)
+  local self = { keys = auth.keys(code), hosts = {}, rejected = 0, heard = 0, why = "no hosts heard" }
+  self.channel = self.keys.channel
+  local rounds = {}
+
+  function self.receive(msg, dist)
+    if type(msg) ~= "table" or msg.d ~= "G" or type(msg.t) ~= "number" or type(msg.n) ~= "number" then return end
+    if type(dist) ~= "number" then return end              -- another dimension
+    local now, old = util.now(), self.hosts[msg.n]
+    -- A recorded beacon arrives after the original, so it is never newer.
+    if math.abs(now - msg.t) > M.FRESH_MS or (old and msg.t <= old.t) then self.rejected = self.rejected + 1 return end
+    local plain = auth.open(self.keys, "G", msg)
+    local p = plain and textutils.unserialise(plain)
+    if type(p) ~= "table" or type(p.x) ~= "number" or type(p.y) ~= "number" or type(p.z) ~= "number" then
+      self.rejected = self.rejected + 1
+      return
+    end
+    local h = { id = msg.n, t = msg.t, x = p.x, y = p.y, z = p.z, dist = dist }
+    self.hosts[msg.n] = h
+    local slot = math.floor(msg.t / M.SLOT + 0.5)
+    local r = rounds[slot]
+    if not r then r = { at = now, t = msg.t, fixes = {} } rounds[slot] = r end
+    r.fixes[#r.fixes + 1] = { h.x, h.y, h.z, dist, id = h.id }
+    return h
+  end
+
+  -- Newest finished round as x, y, z, time. Call about ten times a second.
+  function self.poll(hint)
+    local now, pick = util.now(), nil
+    for slot, r in pairs(rounds) do if now - r.at >= M.COLLECT_MS and (not pick or slot > pick) then pick = slot end end
+    if not pick then
+      if self.last and now - self.last > 3000 then self.heard, self.why = 0, "no hosts heard" end
+      return nil
+    end
+    local r = rounds[pick]
+    for slot in pairs(rounds) do if slot <= pick then rounds[slot] = nil end end
+    self.heard, self.last = #r.fixes, now
+    local x, y, z, bad = M.solve(solver, r.fixes, hint)
+    if not x then self.why = y return nil end
+    self.why, self.suspect = nil, bad
+    return x, y, z, r.t
+  end
+
+  return self
+end
+
+-- Receive until stopped. onFix(x, y, z, t) runs for every position; hint is an
+-- optional table with the last known x, y, z.
+function M.listen(rx, modem, onFix, hint)
+  util.call(modem, "open", rx.channel)
+  parallel.waitForAny(function()
+    while true do
+      local _, side, ch, _, msg, dist = os.pullEvent("modem_message")
+      if side == modem and ch == rx.channel then rx.receive(msg, dist) end
+    end
+  end, function()
+    while true do
+      local x, y, z, t = rx.poll(hint and hint.x and hint or nil)
+      if x then onFix(x, y, z, t) end
+      sleep(0.1)
+    end
+  end)
+end
+
+-- One position, or nil, reason.
+function M.once(rx, modem, seconds)
+  local fix
+  parallel.waitForAny(function() sleep(seconds or 3) end, function()
+    M.listen(rx, modem, function(...) fix = { ... } os.queueEvent("mcnet_fix") end)
+  end, function() os.pullEvent("mcnet_fix") end)
+  if fix then return table.unpack(fix, 1, 4) end
+  return nil, rx.why or "no position"
+end
+
+-- True when the points lie in (nearly) one plane, which leaves two possible positions.
+function M.flat(points)
+  local a = points[1]
+  for i = 2, #points do for j = i + 1, #points do for k = j + 1, #points do
+    local b, c, d = points[i], points[j], points[k]
+    local ux, uy, uz = b.x - a.x, b.y - a.y, b.z - a.z
+    local vx, vy, vz = c.x - a.x, c.y - a.y, c.z - a.z
+    local nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+    local n = math.sqrt(nx * nx + ny * ny + nz * nz)
+    if n > 1 and math.abs(nx * (d.x - a.x) + ny * (d.y - a.y) + nz * (d.z - a.z)) / n >= 4 then return false end
+  end end end
+  return true
+end
+
+return M
+]====]
+files["modules/autocal.lua"] = [====[
+-- The maths behind automatic calibration. No peripherals here.
+--
+-- While a vehicle turns on the spot, its GPS modem runs on a circle around the
+-- centre of the wheels. The circle gives the modem's place on the vehicle, and
+-- comparing it with the Navigation Table gives the table and the lodestone.
+local M = {}
+
+-- Least squares for rows { a1..an, value }. Returns solution and rms error.
+function M.fit(rows, n)
+  local A = {}
+  for i = 1, n do
+    A[i] = {}
+    for j = 1, n + 1 do
+      local s = 0
+      for _, r in ipairs(rows) do s = s + r[i] * r[j] end
+      A[i][j] = s
+    end
+  end
+  for i = 1, n do
+    local p = i
+    for k = i + 1, n do if math.abs(A[k][i]) > math.abs(A[p][i]) then p = k end end
+    if math.abs(A[p][i]) < 1e-3 then return nil end
+    A[i], A[p] = A[p], A[i]
+    for k = 1, n do
+      if k ~= i then
+        local m = A[k][i] / A[i][i]
+        for j = i, n + 1 do A[k][j] = A[k][j] - m * A[i][j] end
+      end
+    end
+  end
+  local x, sq = {}, 0
+  for i = 1, n do x[i] = A[i][n + 1] / A[i][i] end
+  for _, r in ipairs(rows) do
+    local v = -r[n + 1]
+    for i = 1, n do v = v + r[i] * x[i] end
+    sq = sq + v * v
+  end
+  return x, math.sqrt(sq / #rows)
+end
+
+-- samples: { f = fwd, r = right, u = up (world vectors), m = { x, y, z }, w = { x, y, z } or nil }
+-- m: GPS position of the modem. w: table position if the lodestone were at 0,0,0.
+-- value(s) = fixed point + fwd * f + right * r, in the horizontal plane.
+local function circle(list, value)
+  local rows = {}
+  for _, s in ipairs(list) do
+    local p = value(s)
+    rows[#rows + 1] = { 1, 0, s.f[1], s.r[1], p[1] }
+    rows[#rows + 1] = { 0, 1, s.f[3], s.r[3], p[3] }
+  end
+  local x, rms = M.fit(rows, 4)
+  if not x then return nil end
+  return { x = x[1], z = x[2], f = x[3], r = x[4], rms = rms }
+end
+
+-- Modem offset from the wheel centre. Turning right and left are fitted apart
+-- and averaged, so sideways slip and the radius of a wide turn cancel out.
+function M.modem(right, left)
+  local value = function(s) return s.m end
+  local a, b = circle(right, value), circle(left, value)
+  if not a or not b then return nil, "not enough turning" end
+  return { f = (a.f + b.f) / 2, r = (a.r + b.r) / 2, rms = math.max(a.rms, b.rms), skew = math.abs(a.f - b.f) / 2 }
+end
+
+-- Lodestone centre, and modem offset from the table. y holds lodestone height
+-- plus modem height above the table: level ground cannot separate those two.
+function M.lodestone(list)
+  local up = 0
+  local c
+  for _ = 1, 2 do
+    c = circle(list, function(s) return { s.m[1] - s.w[1] - s.u[1] * up, 0, s.m[3] - s.w[3] - s.u[3] * up } end)
+    if not c then return nil, "not enough turning" end
+    local y = 0
+    for _, s in ipairs(list) do y = y + s.m[2] - s.w[2] - s.f[2] * c.f - s.r[2] * c.r end
+    c.y = y / #list
+  end
+  return c
+end
+
+-- Blocks of a vehicle sit on a grid. Move a measured offset (forward, right) to
+-- the nearest block centre. wheels: layout rows with plot x, z and f, r.
+-- Returns f, r and how far it was moved.
+function M.snap(f, r, wheels)
+  local w = wheels[1]
+  local sf = w.f + math.floor(f - w.f + 0.5)
+  local sr = w.r + math.floor(r - w.r + 0.5)
+  return sf, sr, math.max(math.abs(sf - f), math.abs(sr - r))
+end
+
+return M
+]====]
 
 if ROLE == "scout" and not turtle then printError("This one is for a turtle.") return end
-if ROLE ~= "scout" and not term.isColor() then printError("Use an Advanced Computer.") return end
+if ROLE ~= "scout" and ROLE ~= "gps" and not term.isColor() then printError("Use an Advanced Computer.") return end
 local need = 0
 for _, text in pairs(files) do need = need + #text + 500 end
 if fs.exists("/mcnet") then

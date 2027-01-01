@@ -38,10 +38,14 @@ wget run https://raw.githubusercontent.com/StarTraveler24/military-program/main/
 
 Add its pairing code at headquarters, then choose **Survey an area**. Stay near it, because turtles stop in unloaded chunks.
 
+## Private GPS (optional)
+
+Gives the tank automatic calibration and a backup position. See [Private GPS](PRIVATE_GPS.md).
+
 ## If downloads are blocked
 
 1. Open the computer's screen.
-2. Drag the right file from the `offline` folder onto the game window: `offline_vehicle.lua`, `offline_vehicle_command.lua` or `offline_scout.lua`.
+2. Drag the right file from the `offline` folder onto the game window: `offline_vehicle.lua`, `offline_vehicle_command.lua`, `offline_scout.lua` or `offline_gps_host.lua`.
 3. Type its name without `.lua`, for example `offline_vehicle`.
 
 ## First drive

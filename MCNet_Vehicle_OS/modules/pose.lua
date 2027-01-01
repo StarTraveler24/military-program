@@ -5,7 +5,8 @@
 --   1. lodestone: the table holds a compass bound to a lodestone at known
 --      coordinates; direction + distance + height difference give the position.
 --   2. gps: own solver, because the stock gps.locate() ignores modems that are
---      only reachable over the wired network. GPS replies are unauthenticated.
+--      only reachable over the wired network. Public GPS replies are
+--      unauthenticated; the private network (private_gps.lua) is signed.
 local util = require("util")
 local hardware = require("hardware")
 local M = {}
@@ -107,7 +108,30 @@ function M.new(cfg)
   local gps, lode = nil, { d = nil, t = 0 }
   local last
 
-  function self.setGps(x, y, z) gps = { x = x, y = y, z = z, t = util.now() } end
+  -- From the measuring block back to the vehicle reference point.
+  local function shift(x, y, z, o)
+    return x - self.fwd[1] * o.f - self.up[1] * o.u - self.right[1] * o.r,
+      y - self.fwd[2] * o.f - self.up[2] * o.u - self.right[2] * o.r,
+      z - self.fwd[3] * o.f - self.up[3] * o.u - self.right[3] * o.r
+  end
+
+  -- t: when it was measured. Two recent fixes give a velocity, which carries the
+  -- position forward until the next one.
+  function self.setGps(x, y, z, t)
+    t = t or util.now()
+    local new = { x = x, y = y, z = z, t = t, vx = 0, vy = 0, vz = 0 }
+    local dt = gps and (t - gps.t) / 1000
+    if dt and dt > 0.2 and dt < 1.5 then
+      local vx, vy, vz = (x - gps.x) / dt, (y - gps.y) / dt, (z - gps.z) / dt
+      local v = math.sqrt(vx * vx + vy * vy + vz * vz)
+      if v > 0.5 and v < 40 then new.vx, new.vy, new.vz = vx, vy, vz end
+    end
+    gps = new
+  end
+  local function gpsPoint(now)
+    local age = util.clamp((now - gps.t) / 1000, 0, 0.6)
+    return shift(gps.x + gps.vx * age, gps.y + gps.vy * age, gps.z + gps.vz * age, cfg.modemOffset)
+  end
 
   local function axes(q)
     local a = hardware.axes[cfg.forward]
@@ -123,13 +147,6 @@ function M.new(cfg)
     return self.x + self.fwd[1] * f + self.up[1] * u + self.right[1] * r,
       self.y + self.fwd[2] * f + self.up[2] * u + self.right[2] * r,
       self.z + self.fwd[3] * f + self.up[3] * u + self.right[3] * r
-  end
-
-  -- From the measuring block back to the vehicle reference point.
-  local function shift(x, y, z, o)
-    return x - self.fwd[1] * o.f - self.up[1] * o.u - self.right[1] * o.r,
-      y - self.fwd[2] * o.f - self.up[2] * o.u - self.right[2] * o.r,
-      z - self.fwd[3] * o.f - self.up[3] * o.u - self.right[3] * o.r
   end
 
   local function fail(why)
@@ -184,11 +201,17 @@ function M.new(cfg)
     end
     if not x and cfg.positionSource ~= "lodestone" then
       if gps and now - gps.t < 2500 then
-        x, y, z = shift(gps.x, gps.y, gps.z, cfg.modemOffset)
+        x, y, z = gpsPoint(now)
         src = "gps"
-      else why = (why and why .. "; " or "") .. "no GPS fix" end
+      else why = (why and why .. "; " or "") .. "no GPS fix" .. (self.gpsWhy and ": " .. self.gpsWhy or "") end
     end
     if not x then return fail(why or "no position") end
+    -- Two independent sources: how far apart are they? Only meaningful at rest.
+    self.gap = nil
+    if src == "lodestone" and gps and now - gps.t < 1500 and math.abs(self.speed or 0) < 0.2 then
+      local a, b, c = gpsPoint(now)
+      self.gap = math.sqrt((a - x) ^ 2 + (b - y) ^ 2 + (c - z) ^ 2)
+    end
 
     if last and last.src == src and now > last.t then
       local dt = (now - last.t) / 1000

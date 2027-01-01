@@ -3,7 +3,7 @@ local util = require("util")
 local store = require("persistence")
 local M = {}
 
-M.VERSION = "1.1.0"
+M.VERSION = "1.2.0"
 
 M.defaults = {
   name = "VNGR-LC1", profile = "warzone-tank",
@@ -11,6 +11,7 @@ M.defaults = {
   hw = {}, gears = {}, invertSteer = {}, trim = {}, brakeBias = {},
   steerRate = 5, topSpeed = 6,       -- full steer range per second, blocks per second
   positionSource = "auto",           -- auto, lodestone or gps
+  -- gpsCode: code of your private GPS network. When set, public GPS is ignored.
   navOffset = { f = 0, u = 0, r = 0 }, modemOffset = { f = 0, u = 0, r = 0 },
   tableHeight = 2.5,                 -- Navigation Table centre above the ground
   sensors = {}, autoReload = true, manualLimit = 1, manualTimeout = 750,

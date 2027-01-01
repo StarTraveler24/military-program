@@ -311,6 +311,123 @@ def gps_backup_works_from_wired_modem():
     x, y, z = [float(n) for n in v.text().split("Position")[1].split("(")[0].split(",")]
     assert abs(x - t.x) < 1.1 and abs(z - t.z) < 1.1
 
+HOSTS = [(0, 100, 0), (80, 100, 0), (0, 100, 80), (0, 140, 0), (70, 125, 70)]
+def gps_hosts(w, code, spots=HOSTS, real=None):
+    """spots: coordinates typed in; real: where the computers truly are."""
+    out = []
+    for i, p in enumerate(spots):
+        c = w.computer(200 + i, pos=lambda q=(real or spots)[i]: q); c.modem("top", True); install(c, "gps")
+        c.files["mcnet/data/gps.dat"] = lua(dict(code=code, x=p[0], y=p[1], z=p[2])); c.h_mkdir("mcnet/data"); c.boot(); out.append(c)
+    return out
+def config_of(v): return lupa.LuaRuntime().execute("return " + v.files["mcnet/data/config.dat"])
+def shown(v): return [float(n) for n in v.text().split("Position")[1].split("(")[0].split(",")]
+
+@test
+def private_gps_host_sets_up_and_checks_neighbours():
+    w = World(); code = new_code(); a = w.computer(200, pos=lambda: HOSTS[0]); a.modem("top", True); install(a, "gps"); a.boot(); w.run(1)
+    for k in (code, *map(str, HOSTS[0])): a.type(k); w.run(.5)
+    assert code in a.text(), a.text(); a.type(""); w.run(3); assert "1 of 4 hosts" in a.text() and code not in a.text(), a.text()
+    rest = gps_hosts(w, code, [(0, 0, 0)] + HOSTS[1:4])[1:]; w.computers[1].shutdown(); w.run(5)
+    assert "Network ready, 4 hosts" in a.text(), a.text()
+    if SHOTS: a.png(SHOTS / "gps_host.png")
+    a.key("s"); w.run(1); assert "host setup" in a.text(), a.text()
+    for k in ("", "9", "", "", ""): a.type(k); w.run(.5)
+    w.run(4); assert "THIS computer's coordinates are wrong" in a.text() and "in red" in rest[0].text(), a.text() + rest[0].text()
+
+@test
+def private_gps_gives_position_and_vehicle_stays_silent():
+    code = new_code(); w, t, v, h = setup(dict(x=30.5, z=20.5, heading=60), cfg=dict(positionSource="gps", gpsCode=code), hq=False)
+    gps_hosts(w, code); w.run(4); assert "(gps)" in v.text(), v.text()
+    x, y, z = shown(v); assert abs(x - t.x) < .6 and abs(z - t.z) < .6, v.text()
+    w.sniffed.clear(); w.run(10); chans = {c for i, c, m in w.sniffed if i == 5}; assert 65534 not in chans and len(chans) <= 1, chans
+    v.key("m"); w.run(1); v.key("w", 5); w.run(4.5); x, y, z = shown(v); assert t.v > 3 and math.hypot(x - t.x, z - t.z) < 2.5, (t.v, x - t.x, z - t.z)
+    for c in w.computers[1:]: c.shutdown()
+    w.run(8); assert "no GPS fix" in v.text(), v.text()
+
+@test
+def private_gps_ignores_forged_replayed_and_public_hosts():
+    code = new_code(); w, t, v, h = setup(dict(x=30.5, z=20.5), cfg=dict(positionSource="gps", gpsCode=code), hq=False)
+    gps_hosts(w, code); gps_hosts(w, new_code(), [(x + 500, y, z) for x, y, z in HOSTS], HOSTS); evil = w.computer(66, pos=lambda: (-200, 80, 300)); evil.modem("top", True); evil.boot()
+    for i, p in enumerate([(500, 100, 0), (580, 100, 0), (500, 100, 80), (500, 140, 0)]):
+        c = w.computer(100 + i, pos=lambda p=p: (p[0] - 500, p[1], p[2])); c.modem("top", True); c.boot(); w.run(.5); c.type("gps host %d %d %d" % p)
+    w.run(3); send = evil.direct["top"].methods["transmit"][0]; chan = [c for i, c, m in w.sniffed if i == 200][0]
+    for _ in range(40):
+        old = [snapshot(m) for i, c, m in w.sniffed[-60:] if c == chan and i != 66][-5:]
+        for m in old:
+            send(chan, chan, m); forged = dict(m); forged["t"] = EPOCH + w.t + 50; send(chan, chan, forged)
+        send(chan, chan, "junk"); w.run(.25); x, y, z = shown(v); assert abs(x - t.x) < .6 and abs(z - t.z) < .6, v.text()
+    assert not dead(v), log(v)
+
+@test
+def private_gps_leaves_out_one_wrong_host():
+    code = new_code(); w, t, v, h = setup(dict(x=30.5, z=20.5), cfg=dict(positionSource="gps", gpsCode=code), hq=False)
+    typed = [(x + (6 if i == 1 else 0), y, z) for i, (x, y, z) in enumerate(HOSTS + [(-60, 110, -40)])]
+    gps_hosts(w, code, typed, HOSTS + [(-60, 110, -40)]); w.run(8); x, y, z = shown(v)
+    assert abs(x - t.x) < .6 and abs(z - t.z) < .6 and "GPS host 201 has wrong" in v.text(), v.text()
+
+def auto_rig(tank_kw=None, cfg=None, slip=0, hosts=HOSTS, real=None, **wire):
+    # Blocks sit on a grid: table in plot block (13, 4), modem's block corner at (12, 4)
+    table, modem = (32 / 3 - 13, 0, 1), (32 / 3 - 12 + .5, .5, 1.5)
+    w = World(); kw = dict(x=20.5, z=15.5, heading=30, nav_off=table); kw.update(tank_kw or {}); t = Tank(w, **kw); code = new_code()
+    t.modem_pos = lambda: t.point(*modem)
+    if slip:                                    # the tank slides and pivots off centre
+        def skid(dt):
+            H = math.radians(t.h); k = t.rate * dt * slip; t.x += math.sin(H) * abs(t.rate) * dt * slip + math.cos(H) * k; t.z += -math.cos(H) * abs(t.rate) * dt * slip + math.sin(H) * k; t.pose()
+        w.tickers.append(skid)
+    v = w.computer(5); t.wire(v, **wire); install(v, "vehicle"); v.files["mcnet/role"] = "none"; del v.files["startup.lua"]
+    base = dict(name="Auto", code=new_code(), gears=[dict(relay=x["relay"], side=x["side"], wheels={n: x["pol"] < 0}) for n, x in t.wheels.items()])
+    base.update(cfg or {}); v.files["mcnet/data/config.dat"] = lua(base); v.h_mkdir("mcnet/data"); gps_hosts(w, code, hosts, real); v.boot(); w.run(1)
+    v.type("/mcnet/vehicle_calibration.lua"); w.run(1); v.type("a"); w.run(1); v.type(code); w.run(3)
+    return w, t, v, table, modem
+def near(o, want, tol=.05): return abs(o.f - want[0]) < tol and abs(o.u - want[1]) < tol and abs(o.r - want[2]) < tol
+
+@test
+def auto_calibration_measures_everything():
+    for slip in (0, .3):
+        for kw in ({}, dict(polarity=[1, -1, -1, 1, 1, -1], heading=200)):
+            w, t, v, table, modem = auto_rig(kw, slip=slip); v.type("70"); w.run(1); assert "clear for 25" in v.text(), v.text()
+            v.type("y"); assert w.run(200, lambda: "Save this" in v.text()), v.text()
+            if SHOTS: v.png(SHOTS / "auto_calibration.png")
+            assert "100, 70, -50" in v.text() and all(x["brake"] == 1 for x in t.wheels.values()), v.text()
+            v.type("y"); w.run(1); v.type(""); c = config_of(v)
+            assert near(c.navOffset, table) and near(c.modemOffset, modem) and abs(c.tableHeight - 2.5) < .05 and c.positionSource == "auto", v.files["mcnet/data/config.dat"]
+    v.type("7"); w.run(5); v.type("y"); w.run(14); assert "Saved speed" in v.text(), v.text(); v.type(""); v.type("q")
+    v.files["mcnet/role"] = "vehicle"; put(v, SRC / "startup.lua", "startup.lua"); v.type("reboot"); w.run(12)
+    x, y, z = shown(v); assert abs(x - t.x) < .6 and abs(z - t.z) < .6 and "blocks apart" not in v.text(), v.text()
+    t.lodestone = (110, 70, -50); w.run(20); assert "blocks apart" in v.text(), v.text()
+
+@test
+def auto_calibration_corrects_wrong_settings():
+    w, t, v, table, modem = auto_rig(cfg=dict(lodestone=dict(x=90, y=70, z=-50), navOffset=dict(f=2, u=0, r=-1), invertSteer={"wheel_mount_%d" % i: True for i in range(9, 15)},
+        sensors=[dict(name="optical_sensor_1", dir="down", f=2 + 10, u=-1, r=-4, base=1.5)]))
+    v.type("y"); assert w.run(200, lambda: "Save this" in v.text()), v.text()
+    assert "was set to 90" in v.text() and "was reversed" in v.text(), v.text(); v.type("y"); w.run(1); c = config_of(v)
+    assert near(c.navOffset, table) and near(c.modemOffset, modem) and len(list(c.invertSteer)) == 0, v.files["mcnet/data/config.dat"]
+    assert abs(c.sensors[1].f - (32 / 3 - 13 + 10)) < .05 and abs(c.sensors[1].r - -2) < .05, c.sensors[1].f
+
+@test
+def auto_calibration_without_lodestone_or_pivot():
+    w, t, v, table, modem = auto_rig(); t.nav_kind = None; t.nopivot = True; v.type("70"); w.run(1)
+    v.type("n"); w.run(1); v.type(""); w.run(1); v.type("a"); w.run(1); v.type(""); w.run(3); v.type("y"); assert w.run(60, lambda: "clear for 40" in v.text()), v.text(); w.run(6); assert all(x["brake"] == 1 for x in t.wheels.values())
+    v.type("y"); assert w.run(300, lambda: "Save this" in v.text()), v.text()
+    assert "Lodestone" not in v.text(), v.text(); v.type("y"); w.run(1); c = config_of(v)
+    assert abs(c.modemOffset.f - modem[0]) < .05 and abs(c.modemOffset.r - modem[2]) < .05 and c.positionSource == "gps", v.files["mcnet/data/config.dat"]
+    v.type(""); w.run(1); v.type("7"); w.run(5); v.type("y"); w.run(14); assert "Saved speed" in v.text(), v.text()
+
+@test
+def auto_calibration_stops_safely_and_saves_nothing():
+    def begin(**k):
+        w, t, v, a, b = auto_rig(cfg=dict(lodestone=dict(x=100, y=70, z=-50)), **k); v.type("y"); return w, t, v
+    def stopped(w, t, v, text, secs=60):
+        assert w.run(secs, lambda: text in v.text()), v.text(); w.run(2)
+        assert abs(t.v) < .05 and abs(t.rate) < .05 and all(x["brake"] == 1 for x in t.wheels.values()), (t.v, t.rate)
+        c = config_of(v); assert c.navOffset.f == 0 and c.modemOffset.f == 0 and c.positionSource == "auto", v.files["mcnet/data/config.dat"]
+    w, t, v = begin(); w.run(20); v.key("space"); stopped(w, t, v, "Stopped by you")
+    w, t, v = begin(); w.run(12); [c.shutdown() for c in w.computers[1:]]; stopped(w, t, v, "Lost the GPS")
+    w, t, v = begin(); w.run(12); v.event("terminate"); w.run(3); assert all(x["brake"] == 1 for x in t.wheels.values()) and abs(t.v) + abs(t.rate) < .05
+    w, t, v = begin(); [x.update(pol=-x["pol"]) for x in t.wheels.values()]; stopped(w, t, v, "BACKWARD")
+    w, t, v = begin(); t.engine_on = False; stopped(w, t, v, "barely moved")
+
 @test
 def ordinary_compass_is_rejected():
     w = World(); t = Tank(w)
@@ -365,6 +482,7 @@ def installers_work_online_and_offline():
     assert "Add vehicle" in h.text() and h.files["startup.lua.old"] == "print('mine')", h.text()
     t = Tank(w); v = w.computer(5, http=False); t.wire(v); put(v, SRC / "offline/offline_vehicle.lua", "offline_vehicle.lua"); v.boot(); w.run(1)
     v.type("offline_vehicle"); w.run(2); assert "Press Enter to set it up" in v.text(), v.text(); v.type(""); w.run(1); assert "1. Hardware" in v.text(), v.text()
+    g = w.computer(8); g.modem("top", True); g.boot(); w.run(1); g.type("wget run %sinstall_gps_host.lua" % BASE); w.run(12); assert "GPS host setup" in g.text(), g.text()
     x = w.computer(7); x.boot(); w.run(1); x.type("wget run %sinstall_scout.lua" % BASE); w.run(8); assert "for a turtle" in x.text(), x.text()
 
 @test

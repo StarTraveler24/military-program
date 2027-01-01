@@ -8,6 +8,11 @@ Start with the message on the tank's screen or the **Diag** page. For a full rep
 |---|---|
 | no Navigation Table connected | Right-click its wired modem until it is red, then run setup step 1 |
 | compass is not bound to a lodestone | Use the compass on the lodestone again and put it back in the table |
+| no GPS fix: need 4 GPS hosts, heard 2 | Some hosts are unloaded or off. Look at a host's screen |
+| no GPS fix: no hosts heard | The GPS code on the tank and the hosts differs, or all hosts are off |
+| no GPS fix: GPS hosts disagree | A host has wrong coordinates. It shows in red on the hosts |
+| GPS host has wrong coordinates | Press S on that host and correct them |
+| lodestone and GPS are blocks apart | The lodestone was moved, or a host is wrong. Run [automatic calibration](PRIVATE_GPS.md) |
 | position jumped | The lodestone was broken or moved, or the server lagged. Check the lodestone |
 | wheel has no direction relay | Run setup step 3 with the engine on |
 | wheel turning the wrong way | A relay or gearshift was changed. Run setup step 3 |
@@ -32,7 +37,7 @@ Run setup steps 2 to 4 again, then step 7.
 
 ## Position is off by a few blocks
 
-Correct the Navigation Table offsets in setup step 5. If the error changes as the tank turns, the offsets are wrong. If it stays the same, the lodestone coordinates are wrong.
+With private GPS, run [automatic calibration](PRIVATE_GPS.md). Otherwise correct the Navigation Table offsets in setup step 5. If the error changes as the tank turns, the offsets are wrong. If it stays the same, the lodestone coordinates are wrong.
 
 ## Turning on the spot does not work
 

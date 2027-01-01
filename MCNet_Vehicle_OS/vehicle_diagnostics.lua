@@ -42,6 +42,14 @@ if cfg.hw.nav then
   p(("  relative %s  distance %s  height %s"):format(tostring(util.call(cfg.hw.nav, "getRelativeAngle")),
     tostring(util.call(cfg.hw.nav, "getDistanceToTarget")), tostring(util.call(cfg.hw.nav, "getVerticalOffsetToTarget"))))
   local pose = poseLib.new(cfg)
+  if cfg.gpsCode and cfg.hw.modem then
+    local gps = require("private_gps")
+    local rx = gps.newReceiver(cfg.gpsCode, poseLib.solveGps)
+    local x, y, z, t = gps.once(rx, cfg.hw.modem)
+    if x then pose.setGps(x, y, z, t) end
+    result("Private GPS", x ~= nil, x and ("%.0f hosts"):format(rx.heard) or y)
+    for _, o in pairs(rx.hosts) do p(("  host %d at %d, %d, %d, %.1f away"):format(o.id, o.x, o.y, o.z, o.dist)) end
+  end
   pose.update()
   result("Position", pose.ok, pose.ok and ("%.1f %.1f %.1f heading %.0f"):format(pose.x, pose.y, pose.z, pose.heading) or pose.reason)
 else result("Navigation Table", nil, "not fitted") end

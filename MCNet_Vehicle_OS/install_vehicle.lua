@@ -2,7 +2,7 @@
 -- Settings in /mcnet/data are kept when you run this again to update.
 local ROLE, TITLE = "vehicle", "Vehicle OS"
 local BASE = "https://raw.githubusercontent.com/StarTraveler24/military-program/main/MCNet_Vehicle_OS/"
-local LIST = { "startup.lua", "modules/util.lua", "modules/persistence.lua", "modules/authentication.lua", "modules/communications.lua", "modules/terrain_mapping.lua", "vehicle_os.lua", "vehicle_calibration.lua", "vehicle_diagnostics.lua", "modules/config.lua", "modules/hardware.lua", "modules/pose.lua", "modules/driving.lua", "modules/navigation.lua", "modules/sensors.lua", "modules/fuel_management.lua", "modules/equipment.lua", "modules/diagnostics.lua", "modules/state.lua" }
+local LIST = { "startup.lua", "modules/util.lua", "modules/persistence.lua", "modules/authentication.lua", "modules/communications.lua", "modules/terrain_mapping.lua", "vehicle_os.lua", "vehicle_calibration.lua", "vehicle_diagnostics.lua", "modules/config.lua", "modules/hardware.lua", "modules/pose.lua", "modules/driving.lua", "modules/navigation.lua", "modules/sensors.lua", "modules/fuel_management.lua", "modules/equipment.lua", "modules/diagnostics.lua", "modules/state.lua", "modules/private_gps.lua", "modules/autocal.lua" }
 if not http then printError("HTTP is off on this server. Use the offline installer instead.") return end
 local files = {}
 for i, name in ipairs(LIST) do
@@ -21,7 +21,7 @@ end
 print("")
 
 if ROLE == "scout" and not turtle then printError("This one is for a turtle.") return end
-if ROLE ~= "scout" and not term.isColor() then printError("Use an Advanced Computer.") return end
+if ROLE ~= "scout" and ROLE ~= "gps" and not term.isColor() then printError("Use an Advanced Computer.") return end
 local need = 0
 for _, text in pairs(files) do need = need + #text + 500 end
 if fs.exists("/mcnet") then

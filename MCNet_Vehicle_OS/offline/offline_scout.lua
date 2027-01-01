@@ -7,7 +7,7 @@ files["startup.lua"] = [====[
 local f = fs.open("/mcnet/role", "r")
 local role = f and f.readAll():match("%S+") or "vehicle"
 if f then f.close() end
-local program = ({ vehicle = "vehicle_os", command = "vehicle_command", scout = "scout" })[role] or "vehicle_os"
+local program = ({ vehicle = "vehicle_os", command = "vehicle_command", scout = "scout", gps = "gps_host" })[role] or "vehicle_os"
 shell.setPath(shell.path() .. ":/mcnet")
 shell.run("/mcnet/" .. program .. ".lua")
 ]====]
@@ -921,7 +921,7 @@ return M
 ]====]
 
 if ROLE == "scout" and not turtle then printError("This one is for a turtle.") return end
-if ROLE ~= "scout" and not term.isColor() then printError("Use an Advanced Computer.") return end
+if ROLE ~= "scout" and ROLE ~= "gps" and not term.isColor() then printError("Use an Advanced Computer.") return end
 local need = 0
 for _, text in pairs(files) do need = need + #text + 500 end
 if fs.exists("/mcnet") then
